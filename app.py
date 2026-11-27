@@ -2,6 +2,7 @@
 
 import streamlit as st
 from pathlib import Path
+from mvp.preview import build_preview
 from mvp.nlp import load_sound_descriptions, retrieve_examples
 from mvp.prompts import build_prompt
 from mvp.audio import (
@@ -156,6 +157,26 @@ if "stable_audio_generation_id" in st.session_state:
             st.session_state.pop("audio_request", None)
             st.rerun()
 
+def show_preview(video, audio, source, audio_id):
+    state_key = f"{source}_preview"
+    identity = (video.file_id, audio_id) if video is not None else None
+    previous = st.session_state.get(state_key)
+    if previous and previous[0] != identity:
+        del st.session_state[state_key]
+    if video is None:
+        st.caption("Upload an MP4 to preview it with this soundtrack.")
+        return
+    if st.button("Preview with this audio", key=f"build_{source}_preview"):
+        try:
+            with st.spinner("Preparing video preview…"):
+                combined = build_preview(video.getvalue(), audio)
+            st.session_state[state_key] = (identity, combined)
+        except ValueError as error:
+            st.error(str(error))
+    if state_key in st.session_state:
+        st.video(st.session_state[state_key][1])
+
+
 # Member 4: this player remains visible even when no prompt draft is present.
 if "audio_result" in st.session_state:
     result = st.session_state["audio_result"]
@@ -187,6 +208,8 @@ if "audio_result" in st.session_state:
         file_name=result["filename"], mime=result["mime"],
     )
 
+    show_preview(video, result["data"], "generated", result.get("generation_id") or result["data"])
+
 # Test audio uses a separate state key so it cannot replace generated audio.
 if st.button("Load test audio (no API call)"):
     audio_path = Path(__file__).resolve().parent / "data" / "test_audio.mp3"
@@ -208,4 +231,4 @@ if "test_audio_result" in st.session_state:
         file_name="scenesound_test.mp3", mime="audio/mpeg",
     )
 
-# Members 5/6: later add a combined video/audio preview using FFmpeg.
+    show_preview(video, st.session_state["test_audio_result"], "test", st.session_state["test_audio_result"])
