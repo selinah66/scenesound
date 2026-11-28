@@ -1,6 +1,7 @@
 """Run using: python -m streamlit run app.py"""
 
 import streamlit as st
+from streamlit.runtime import get_instance
 from pathlib import Path
 from mvp.preview import build_preview
 from mvp.nlp import load_sound_descriptions, retrieve_examples
@@ -10,20 +11,22 @@ from mvp.audio import (
     start_audio_generation,
     fetch_audio_result,)
 
-from base64 import b64encode
+from ui.components import intro, sample_player, closing
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="SceneSound · Sound studio", page_icon="🎬", layout="wide")
 st.markdown("<style>" + (ROOT / "ui/studio.css").read_text() + "</style>", unsafe_allow_html=True)
-st.html('<div class="brand"><i class="mark" aria-hidden="true"></i>SceneSound<small>FILM AUDIO WORKSPACE</small></div>')
-st.html('<h1 class="studio-title">Sound studio</h1>')
-left, right = st.columns([0.85, 1.35], gap="medium")
+intro()
+sample_url = get_instance().media_file_mgr.add(str(ROOT / "data/test_audio.mp3"), "audio/mpeg", "sample-player")
+sample_player(sample_url)
+st.html('<h2 id="studio">Sound studio</h2>')
+left, right = st.columns([1.1, .9])
 controls = left.container(key="controls")
 monitor = right.container(key="monitor")
 
 
-def section(title, color):
-    st.html(f'<div class="strip" style="--accent:var(--{color})"><b>{title}</b></div>')
+def section(title, anchor):
+    st.html(f'<h3 id="{anchor}">{title}</h3>')
 
 
 with monitor:
@@ -32,7 +35,7 @@ with monitor:
     if video is not None:
         st.video(video)
     else:
-        st.html('<div class="monitor-art"><strong>Awaiting footage</strong><small>PICTURE MONITOR / MP4</small></div>')
+        st.caption("Awaiting footage")
 
 with controls:
     section("Scene direction", "action")
@@ -62,7 +65,7 @@ with controls:
         try:
             st.session_state["matches"] = retrieve_examples(scene, records, audio_type)
         except ValueError as error:
-            st.error(str(error))
+            st.error(str(error), icon="❗")
 
     matches = st.session_state.get("matches", [])
     chosen = []
@@ -93,13 +96,12 @@ with controls:
                 scene, mood, audio_type, duration, chosen
             )
         except ValueError as error:
-            st.error(str(error))
+            st.error(str(error), icon="❗")
 
     if "prompt_draft" in st.session_state:
         prompt = st.text_area(
             "Review and edit your prompt",
             key="prompt_draft",
-            height=220,
         )
         st.download_button(
             "Download prompt", data=prompt,
@@ -125,11 +127,11 @@ with controls:
                     "signature": signature,
                 }
                 # Keep the previous completed audio while this request runs.
-                st.success("Audio generation submitted. Use Check status to retrieve it.")
+                st.success("Audio generation submitted. Use Check status to retrieve it.", icon="✅")
             except (FileNotFoundError, KeyError):
                 st.error("Add STABILITY_API_KEY to .streamlit/secrets.toml.")
             except (StableAudioError, ValueError) as error:
-                st.error(str(error))
+                st.error(str(error), icon="❗")
 
     # Outside prompt condition, a job can still be checked after the user changes the scene or clears/rebuilds the prompt.
     if "stable_audio_generation_id" in st.session_state:
@@ -160,7 +162,7 @@ with controls:
                 st.error("Add STABILITY_API_KEY to .streamlit/secrets.toml.")
             except (StableAudioError, ValueError) as error:
                 # Keep both the job ID and the last completed audio on an error.
-                st.error(str(error))
+                st.error(str(error), icon="❗")
 
         with st.expander("Trouble retrieving this request?"):
             st.warning(
@@ -189,13 +191,13 @@ def show_preview(video, audio, source, audio_id):
                 combined = build_preview(video.getvalue(), audio)
             st.session_state[state_key] = (identity, combined)
         except ValueError as error:
-            st.error(str(error))
+            st.error(str(error), icon="❗")
     if state_key in st.session_state:
         st.video(st.session_state[state_key][1])
 
 
 with monitor:
-    section("Soundtrack", "track")
+    section("Soundtrack", "soundtrack")
     # Member 4: this player remains visible even when no prompt draft is present.
     if "audio_result" in st.session_state:
         result = st.session_state["audio_result"]
@@ -229,8 +231,6 @@ with monitor:
 
         show_preview(video, result["data"], "generated", result.get("generation_id") or result["data"])
 
-    wave = b64encode((ROOT / "ui/sample-wave.png").read_bytes()).decode()
-    st.html(f'<div class="wave"><span>Sample track · test_audio.mp3</span><img alt="" src="data:image/png;base64,{wave}"></div>')
     # Test audio uses a separate state key so it cannot replace generated audio.
     if st.button("Load test audio (no API call)"):
         audio_path = Path(__file__).resolve().parent / "data" / "test_audio.mp3"
@@ -242,7 +242,7 @@ with monitor:
         except OSError:
             st.error("Could not read data/test_audio.mp3. Check the file and permissions.")
         except ValueError as error:
-            st.error(str(error))
+            st.error(str(error), icon="❗")
 
     if "test_audio_result" in st.session_state:
         st.subheader("Test audio — not AI-generated")
@@ -253,3 +253,5 @@ with monitor:
         )
 
         show_preview(video, st.session_state["test_audio_result"], "test", st.session_state["test_audio_result"])
+
+closing()
