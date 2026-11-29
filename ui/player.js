@@ -2,20 +2,31 @@
  const player = document.querySelector('.player');
  if (!player || player.dataset.bound) return;
  player.dataset.bound = 'true';
+ const sequence = player.closest('#example').querySelector('.signal-path');
+ if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+   sequence.classList.add('will-play');
+   const arrival = new IntersectionObserver(([entry]) => {
+     if (entry.isIntersecting) {
+       sequence.classList.add('is-playing');
+       arrival.disconnect();
+     }
+   }, {threshold: 0.15});
+   arrival.observe(sequence);
+ }
  const audio = player.querySelector('audio'), play = player.querySelector('.play');
  const seek = player.querySelector('.seek'), times = player.querySelectorAll('.times span');
  const stamp = s => Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0');
  function update() {
    if (!Number.isFinite(audio.duration)) return;
    seek.value = audio.currentTime / audio.duration * 100;
-   seek.style.setProperty('--elapsed', seek.value + '%');
+   player.style.setProperty('--elapsed', seek.value + '%');
    seek.setAttribute('aria-valuetext', stamp(audio.currentTime));
    times[0].textContent = stamp(audio.currentTime);
    times[1].textContent = stamp(audio.duration);
  }
  function state() {
    play.textContent = audio.paused ? '▶' : 'Ⅱ';
-   play.setAttribute('aria-label', audio.paused ? 'Play sample' : 'Pause sample');
+   play.setAttribute('aria-label', audio.paused ? 'Play soundtrack' : 'Pause soundtrack');
  }
  play.onclick = async () => {
    if (!audio.paused) return audio.pause();

@@ -3,6 +3,7 @@
 import streamlit as st
 from streamlit.runtime import get_instance
 from pathlib import Path
+from html import escape
 from mvp.preview import build_preview
 from mvp.nlp import load_sound_descriptions, retrieve_examples
 from mvp.prompts import build_prompt
@@ -11,18 +12,16 @@ from mvp.audio import (
     start_audio_generation,
     fetch_audio_result,)
 
-from ui.components import intro, sample_player, closing
+from ui.components import intro, about, features, sample_player, closing
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="SceneSound · Sound studio", page_icon="🎬", layout="wide")
 st.markdown("<style>" + (ROOT / "ui/studio.css").read_text() + "</style>", unsafe_allow_html=True)
 intro()
-sample_url = get_instance().media_file_mgr.add(str(ROOT / "data/test_audio.mp3"), "audio/mpeg", "sample-player")
-sample_player(sample_url)
-st.html('<h2 id="studio">Sound studio</h2>')
-left, right = st.columns([1.1, .9])
-controls = left.container(key="controls")
-monitor = right.container(key="monitor")
+about()
+controls = st.container(key="controls")
+monitor = st.container(key="monitor")
+soundtrack = st.container(key="soundtrack_panel")
 
 
 def section(title, anchor):
@@ -38,16 +37,18 @@ with monitor:
         st.caption("Awaiting footage")
 
 with controls:
-    section("Scene direction", "action")
-    scene = st.text_area(
-        "Describe the setting and sounds you want",
+    section("Scene direction", "scene-direction")
+    description, settings = st.columns([1.25, 1])
+    scene = description.text_area(
+        "Scene description",
         value="A rainy city alley at night with distant traffic.",
     )
-    mood = st.selectbox("Choose a mood", ["Tense", "Calm", "Melancholic", "Joyful", "Urgent"])
-    audio_type = st.selectbox(
-        "What are you creating?", ["Ambience", "Sound effect", "Instrumental music"]
+    mood_field, type_field = settings.columns(2)
+    mood = mood_field.selectbox("Mood", ["Tense", "Calm", "Melancholic", "Joyful", "Urgent"])
+    audio_type = type_field.selectbox(
+        "Audio type", ["Ambience", "Sound effect", "Instrumental music"]
     )
-    duration = st.slider("Requested audio length (seconds)", 5, 20, 10)
+    duration = settings.slider("Duration (seconds)", 5, 20, 10)
 
     # Reset retrieval and prompt inputs.
     signature = (scene, mood, audio_type, duration)
@@ -59,7 +60,8 @@ with controls:
     data_path = Path(__file__).resolve().parent / "data" / "sound_descriptions.csv"
     records = load_sound_descriptions(data_path)
 
-    if st.button("Find sound ideas"):
+    actions = st.container(horizontal=True, key="direction_actions")
+    if actions.button("Find sound ideas"):
         st.session_state.pop("chosen_ids", None)
         st.session_state.pop("prompt_draft", None)
         try:
@@ -72,11 +74,13 @@ with controls:
     if "matches" in st.session_state:
         if matches:
             st.write("Suggested text references")
-            st.dataframe(
-                [{"description": row["description"], "similarity": round(row["score"], 3)}
-                 for row in matches],
-                hide_index=True,
+            rows = "".join(
+                f"<tr><td>{escape(row['description'])}</td><td>{row['score']:.3f}</td></tr>"
+                for row in matches
             )
+            st.html(f'<table class="ideas" aria-label="Suggested text references"><thead>'
+                    '<tr><th scope="col">Description</th><th scope="col">Similarity</th></tr>'
+                    f'</thead><tbody>{rows}</tbody></table>')
             lookup = {row["id"]: row for row in matches}
             ids = st.multiselect(
                 "Keep only ideas that fit your scene (optional)",
@@ -90,7 +94,7 @@ with controls:
         else:
             st.info("No matching references found. You can still draft from your description.")
 
-    if st.button("Build editable prompt", type="primary"):
+    if actions.button("Review sound prompt", type="secondary" if "prompt_draft" in st.session_state else "primary"):
         try:
             st.session_state["prompt_draft"] = build_prompt(
                 scene, mood, audio_type, duration, chosen
@@ -99,6 +103,7 @@ with controls:
             st.error(str(error), icon="❗")
 
     if "prompt_draft" in st.session_state:
+        st.html('<div id="sound-prompt-editor"></div>')
         prompt = st.text_area(
             "Review and edit your prompt",
             key="prompt_draft",
@@ -111,7 +116,7 @@ with controls:
         # Member 3 & 4: preserve the existing job until it has been retrieved.
         pending = "stable_audio_generation_id" in st.session_state
         if st.button(
-            "Generate audio with Stable Audio",
+            "Generate sound", type="primary",
             disabled=pending or not prompt.strip(),
         ):
             try:
@@ -196,7 +201,7 @@ def show_preview(video, audio, source, audio_id):
         st.video(st.session_state[state_key][1])
 
 
-with monitor:
+with soundtrack:
     section("Soundtrack", "soundtrack")
     # Member 4: this player remains visible even when no prompt draft is present.
     if "audio_result" in st.session_state:
@@ -254,4 +259,23 @@ with monitor:
 
         show_preview(video, st.session_state["test_audio_result"], "test", st.session_state["test_audio_result"])
 
+features()
+sample_url = get_instance().media_file_mgr.add(str(ROOT / "data/test_audio.mp3"), "audio/mpeg", "sample-player")
+clip_url = (get_instance().media_file_mgr.add(video.getvalue(), "video/mp4", "example-clip")
+            if video is not None else None)
+references = retrieve_examples(scene, records, audio_type) if scene.strip() else []
+draft = st.session_state.get("prompt_draft")
+if draft is None:
+    draft = build_prompt(scene, mood, audio_type, duration, chosen) if scene.strip() else ""
+result = st.session_state.get("audio_result", {})
+generated = bool(result.get("source") == "generated" and result.get("signature") == signature
+                 and result.get("prompt") == draft)
+if generated:
+    sample_url = get_instance().media_file_mgr.add(result["data"], result["mime"], "example-result")
+sample_player(
+    sample_url, scene, references, generated,
+    mood=mood, audio_type=audio_type, duration=duration,
+    has_draft="prompt_draft" in st.session_state,
+    clip_url=clip_url, clip_name=video.name if video else "",
+)
 closing()
