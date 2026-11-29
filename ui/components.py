@@ -21,7 +21,7 @@ def section_header(kicker, title, lead):
 
 
 def intro():
-    links = '<a href="#features">Feature</a><a href="#example">Example</a><a href="#about">About</a>'
+    links = '<a href="#features">Features</a><a href="#example">Example</a><a href="#about">About</a>'
     st.html(f'''<header class="site-header"><nav aria-label="Main navigation">
       <a class="logo" href="#scene-direction"><i aria-hidden="true"></i>SceneSound</a>
       <div class="nav-links">{links}</div>{button("Start creating", "scene-direction")}
@@ -29,22 +29,24 @@ def intro():
     </nav></header>''')
 
 
-def about():
-    tagline = "Draft scene-based audio prompts, then generate and download soundtracks using Stable Audio."
-    words = []
-    offset = 0
-    for word in tagline.split():
-        letters = "".join(
-            f'<span class="type-character" style="--character:{offset + index}">{escape(letter)}</span>'
-            for index, letter in enumerate(word)
-        )
-        words.append(f'<span class="type-word">{letters}</span>')
-        offset += len(word) + 1
-    typed_text = " ".join(words)
-    st.html(f'''<section class="hero" id="about"><h1 class="visually-hidden">SceneSound</h1>{metal_wordmark()}
-      <div class="hero-copy"><span class="voice-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-      <p class="lead rhythm"><span class="visually-hidden">{tagline}</span><span aria-hidden="true">{typed_text}</span></p></div>
+def hero():
+    st.html(f'''<section class="hero"><h1 class="visually-hidden">SceneSound</h1>{metal_wordmark()}
+      <div class="hero-copy"><p class="tagline">Describe your scene. Create its soundtrack.</p>
+      <ol class="workflow" aria-label="How to use SceneSound">
+        <li><span>1</span>Describe</li><li><span>2</span>Review prompt</li><li><span>3</span>Generate &amp; preview</li>
+      </ol></div>
     </section>''', unsafe_allow_javascript=True)
+
+
+def about():
+    st.html('''<section class="about-section" id="about"><h2>About SceneSound</h2>
+      <p>SceneSound is a TAC 459 student project that helps creators make audio for short scenes.
+      Describe your scene, choose a mood, and edit the prompt before generating a soundtrack
+      to play, download, or preview with your footage.</p>
+      <p><a href="https://stability.ai/" target="_blank" rel="noopener noreferrer">Stability AI</a>
+      develops generative AI models for creative work. SceneSound uses its Stable Audio API
+      to turn your reviewed text prompt into audio.</p>
+    </section>''')
 
 
 def features():
@@ -58,74 +60,22 @@ def features():
     </div></section>''')
 
 
-def sample_player(audio_source, scene_text, references, generated, *, mood, audio_type,
-                  duration, has_draft, clip_url=None, clip_name=""):
-    prompt_anchor = "sound-prompt-editor" if has_draft else "scene-direction"
-    if references:
-        reference = references[0]
-        score = min(reference["score"], 1)
-        match = f"""
-          <div class="match-meter" aria-hidden="true"><span style="--match:{score:.4f}"></span></div>
-          <p class="match-score">Similarity {reference['score']:.3f}</p>
-          <p>{escape(reference["description"])}</p>"""
-    else:
-        match = '<p>No matching reference for this scene.</p>'
-
-    source = "Generated soundtrack" if generated else "Sample soundtrack"
-    output_status = "Generated from the reviewed prompt." if generated else "Bundled sample available."
-    if clip_url:
-        visual = f'''<figure class="cover example-footage">
-          <video controls playsinline preload="metadata" aria-label="Uploaded scene" src="{escape(clip_url, quote=True)}"></video>
-          <figcaption class="visually-hidden">{escape(clip_name)}</figcaption>
-        </figure>'''
-    else:
-        waveform = "" if generated else '<img src="app/static/feature-wave.png" alt="">'
-        visual = f'<div class="cover" aria-hidden="true">{waveform}</div>'
-
-    st.html(f'''<section class="in-use" id="example">
-      <div class="example-context">
-        <h2>Example</h2>
-        <div class="scene-input">
-          <p class="label">Your scene prompt</p>
-          <blockquote class="scene-quote" tabindex="0">{escape(scene_text) or "Enter a description in the studio."}</blockquote>
-        </div>
-        <div class="generation-process">
-          <ol class="signal-path" aria-label="How SceneSound creates audio">
-            <li class="stage">
-              <div class="stage-card">
-                <h3>Match</h3>
-                <p>Closest text match.</p>
-                {match}
-              </div>
-            </li>
-            <li class="stage">
-              <div class="stage-card">
-                <h3>Compose</h3>
-                <p>Assemble the editable sound prompt.</p>
-                <p class="example-prompt">{escape(mood)} · {escape(audio_type)} · {duration}s</p>
-                <a class="review-prompt-link" href="#{prompt_anchor}">Review in studio</a>
-              </div>
-            </li>
-            <li class="stage">
-              <div class="stage-card">
-                <h3>Render</h3>
-                <p>Send the reviewed prompt and duration to Stable Audio.</p>
-                <p class="output-status">{output_status}</p>
-              </div>
-            </li>
-          </ol>
-        </div>
-      </div>
-      <article class="player">
-        {visual}
-        <h3>{source}</h3><p>{"Stable Audio" if generated else "Bundled demo audio"}</p>
-        <audio preload="metadata" src="{audio_source}"></audio>
-        <input class="seek" type="range" min="0" max="100" value="0" aria-label="Playback position">
-        <div class="times"><span>0:00</span><span>–:––</span></div>
-        <div class="transport"><button class="play primary" aria-label="Play soundtrack">▶</button></div>
-      </article>
-    </section>
-    <script>{(Path(__file__).parent / "player.js").read_text()}</script>''', unsafe_allow_javascript=True)
+def example_demo(root):
+    with st.container(key="example_panel"):
+        st.html('<h2 id="example">Example</h2>')
+        st.caption("Demo — no API call. A short test clip paired with bundled sample audio, not a new generation.")
+        picture, sound = st.columns(2)
+        with picture:
+            st.subheader("Video with sample audio")
+            st.video(str(root / "static/demo-preview.mp4"))
+            st.caption("Play to hear the sample alongside a moving test pattern.")
+        with sound:
+            st.subheader("Audio only")
+            st.image(str(root / "static/feature-wave.png"))
+            st.audio(str(root / "static/demo-audio.mp3"), format="audio/mpeg")
+            st.caption("The same sample soundtrack, without the picture.")
+    st.html(f'<script>{(Path(__file__).parent / "player.js").read_text()}</script>',
+            unsafe_allow_javascript=True)
 
 
 def closing():
