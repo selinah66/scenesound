@@ -1,3 +1,5 @@
+> **Prototype 1 · Annie + Lana:** The combined video/audio editing workspace is ready on this branch. Run `python -m streamlit run prototype_app.py`, or open **Prototype 1** from the starter app’s page navigation. See [setup, features, and validation](README_PROTOTYPE_1.md), including how to configure real Stable Audio generation.
+
 # SceneSound
 
 A TAC 459 team project that helps filmmakers turn a written scene description
