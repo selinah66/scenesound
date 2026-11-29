@@ -5,6 +5,25 @@ layers and the team's existing Python Stable Audio client. The starter MVP in
 `app.py` remains available. No video-frame analysis is performed: the written
 scene description and edited track prompt drive generation.
 
+## Hosted prototype
+
+**Live app:** https://prototype-1-annie-and-lana.streamlit.app/
+
+The public app runs on free Streamlit Community Cloud and works independently
+of Lana's laptop. Anyone with the link can explore it without signing in.
+Free Community Cloud apps may sleep when idle and can be woken by a visitor.
+
+The deployment source is [Lana's fork](https://github.com/lanado4/scenesound-annie-lana),
+branch `prototype-1-annie-and-lana`, entry file `prototype_app.py`. Streamlit
+requires repository admin access, so the deployment uses Lana's fork while team
+work continues in `selinah66/scenesound`. Future team-branch updates need to be
+synced to the deployment fork to appear on this hosted link.
+
+Hosting is free; optional Stable Audio generation requires a separate valid API
+key and provider credits. Demo mode works without a key. Hosting does not add
+shared-project synchronization: project data and generated takes remain local
+to each visitor's browser, as described below.
+
 ## Run
 
 ```bash
