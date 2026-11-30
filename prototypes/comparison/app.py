@@ -1,16 +1,39 @@
 """SceneSound A/B comparison prototype. Run: streamlit run app.py"""
 from __future__ import annotations
-
-import hashlib
 import os
-
-from audio import StableAudioError, fetch_audio_result, start_audio_generation
+import hashlib
+import math
+import sys
+from pathlib import Path
 
 import streamlit as st
-from preview import PreviewError, create_preview
 
-st.set_page_config(page_title="SceneSound | A/B Comparison", layout="wide")
-st.title("SceneSound — A/B Soundtrack Comparison")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from mvp.audio import (
+    StableAudioError,
+    fetch_audio_result,
+    start_audio_generation,
+)
+from mvp.prompts import build_prompt
+from prototypes.comparison.preview import (
+    PreviewError,
+    create_preview,
+    probe_video_duration,
+)
+from ui.components import load_styles
+
+st.set_page_config(
+    page_title="SceneSound A/B comparison",
+    page_icon="🎬",
+    layout="wide",
+)
+
+load_styles(REPO_ROOT)
+
+st.title("SceneSound · Soundtrack comparison")
 st.caption("Compare two audio styles against the same video clip.")
 
 STYLES = ["Sparse piano", "Low strings", "Ambient electronic", "Minimal percussion", "Cinematic orchestral", "Custom"]
