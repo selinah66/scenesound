@@ -3,6 +3,7 @@
 import streamlit as st
 from pathlib import Path
 from html import escape
+from hashlib import sha256
 from mvp.preview import build_preview
 from mvp.nlp import load_sound_descriptions, retrieve_examples
 from mvp.prompts import build_prompt
@@ -11,17 +12,16 @@ from mvp.audio import (
     start_audio_generation,
     fetch_audio_result,)
 
-from ui.components import intro, hero, about, features, example_demo, closing
+from ui.components import intro, hero, about, features, example_demo, closing, load_styles
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="SceneSound · Sound studio", page_icon="🎬", layout="wide")
-st.markdown("<style>" + (ROOT / "ui/studio.css").read_text() + "</style>", unsafe_allow_html=True)
+load_styles(ROOT)
 intro()
 hero()
 direction_column, preview_column = st.columns([1.35, 1], gap="medium")
 controls = direction_column.container(key="controls")
 monitor = preview_column.container(key="monitor")
-soundtrack = st.container(key="soundtrack_panel")
 
 
 def section(title, anchor):
@@ -62,7 +62,11 @@ with controls:
         st.session_state["input_signature"] = signature
 
     data_path = Path(__file__).resolve().parent / "data" / "sound_descriptions.csv"
-    records = load_sound_descriptions(data_path)
+    try:
+        records = load_sound_descriptions(data_path)
+    except (OSError, ValueError) as error:
+        st.error(f"Could not load the sound references: {error}")
+        st.stop()
 
     actions = st.container(horizontal=True, key="direction_actions")
     if actions.button("Find sound ideas"):
@@ -108,19 +112,51 @@ with controls:
         except ValueError as error:
             st.error("Add a short scene description first, such as rain on a city street.", icon="❗")
 
+
+with st.container(key="prompt_panel"):
+    section("2. Review your prompt", "sound-prompt-editor")
     if "prompt_draft" in st.session_state:
-        st.html('<div id="sound-prompt-editor"></div>')
-        st.subheader("2. Review your prompt")
-        st.caption("Edit any details before generating. Changing scene settings or references clears this draft; click Build & edit prompt again afterward.")
-        prompt = st.text_area(
-            "Review and edit your prompt",
-            key="prompt_draft",
-        )
+        st.caption("Edit the draft before generating. Rebuilding it replaces your edits.")
+        prompt = st.text_area("Review and edit your prompt", key="prompt_draft", height=200)
         st.download_button(
             "Download prompt", data=prompt,
             file_name="scenesound_prompt.txt", mime="text/plain",
         )
+    else:
+        st.caption("Complete the scene settings above, then choose Build & edit prompt.")
 
+def show_preview(video, audio, source):
+    state_key = f"{source}_preview"
+    identity = (sha256(video.getvalue()).hexdigest(), sha256(audio).hexdigest()) if video is not None else None
+    previous = st.session_state.get(state_key)
+    if previous and previous[0] != identity:
+        del st.session_state[state_key]
+    if video is None:
+        st.caption("Upload an MP4 to preview it with this soundtrack.")
+        return
+    if st.button("Preview with this audio", key=f"build_{source}_preview"):
+        try:
+            with st.spinner("Preparing your video with the selected audio…"):
+                combined = build_preview(video.getvalue(), audio)
+            st.session_state[state_key] = (identity, combined)
+        except ValueError as error:
+            st.error("We couldn’t prepare this video. Try a playable MP4 with H.264 video, then preview again. Your audio is still available.", icon="❗")
+            with st.expander("Preview details"):
+                st.write(str(error))
+    if state_key in st.session_state:
+        preview_bytes = st.session_state[state_key][1]
+        st.video(preview_bytes)
+        st.download_button(
+            "Download video preview", data=preview_bytes,
+            file_name=f"scenesound_{source}_preview.mp4", mime="video/mp4",
+            key=f"download_{source}_preview",
+        )
+
+
+with st.container(key="soundtrack_panel"):
+    section("3. Generate & preview", "soundtrack")
+    st.caption("Generate uses your configured Stability API credits. Samples and local video previews do not submit a new generation.")
+    if "prompt_draft" in st.session_state:
         # Member 3 & 4: preserve the existing job until it has been retrieved.
         pending = "stable_audio_generation_id" in st.session_state
         if st.button(
@@ -192,31 +228,6 @@ with controls:
                 st.session_state.pop("stable_audio_generation_id", None)
                 st.session_state.pop("audio_request", None)
                 st.rerun()
-
-def show_preview(video, audio, source, audio_id):
-    state_key = f"{source}_preview"
-    identity = (video.file_id, audio_id) if video is not None else None
-    previous = st.session_state.get(state_key)
-    if previous and previous[0] != identity:
-        del st.session_state[state_key]
-    if video is None:
-        st.caption("Upload an MP4 to preview it with this soundtrack.")
-        return
-    if st.button("Preview with this audio", key=f"build_{source}_preview"):
-        try:
-            with st.spinner("Preparing your video with the selected audio…"):
-                combined = build_preview(video.getvalue(), audio)
-            st.session_state[state_key] = (identity, combined)
-        except ValueError as error:
-            st.error("We couldn’t prepare this video. Try a playable MP4 with H.264 video, then preview again. Your audio is still available.", icon="❗")
-            with st.expander("Preview details"):
-                st.write(str(error))
-    if state_key in st.session_state:
-        st.video(st.session_state[state_key][1])
-
-
-with soundtrack:
-    section("3. Generate & preview", "soundtrack")
     if "audio_result" not in st.session_state:
         st.caption("Your generated audio will appear here. To explore without an API key, try the bundled sample.")
     # Member 4: this player remains visible even when no prompt draft is present.
@@ -250,7 +261,7 @@ with soundtrack:
             file_name=result["filename"], mime=result["mime"],
         )
 
-        show_preview(video, result["data"], "generated", result.get("generation_id") or result["data"])
+        show_preview(video, result["data"], "generated")
 
     # Test audio uses a separate state key so it cannot replace generated audio.
     if st.button("Try sample audio (no API call)"):
@@ -273,7 +284,7 @@ with soundtrack:
             file_name="scenesound_test.mp3", mime="audio/mpeg",
         )
 
-        show_preview(video, st.session_state["test_audio_result"], "test", st.session_state["test_audio_result"])
+        show_preview(video, st.session_state["test_audio_result"], "test")
 
 features()
 example_demo(ROOT)

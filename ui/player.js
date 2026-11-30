@@ -1,12 +1,13 @@
 (() => {
-  // Delegation survives Streamlit reruns and avoids two demo players talking over each other.
+  // Delegation survives reruns. Keep uploaded footage, previews, and samples
+  // from playing over each other while someone compares the available audio.
   if (window.sceneSoundDemoBound) return;
   window.sceneSoundDemoBound = true;
   document.addEventListener('play', event => {
     const media = event.target;
-    const example = media.closest?.('.st-key-example_panel');
-    if (!example || !media.matches('audio, video')) return;
-    example.querySelectorAll('audio, video').forEach(other => {
+    const studio = media.closest?.('.stApp');
+    if (!studio || !media.matches('audio, video')) return;
+    studio.querySelectorAll('audio, video').forEach(other => {
       if (other !== media) other.pause();
     });
   }, true);

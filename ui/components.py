@@ -1,8 +1,25 @@
 """Presentation components for the single-page SceneSound workspace."""
 from pathlib import Path
 from html import escape
+import base64
+import mimetypes
 
 import streamlit as st
+
+
+def load_styles(root):
+    """Embed local tokens before the layout so first paint needs no CSS fetch."""
+    fonts = "@import url('https://fonts.googleapis.com/css2?family=Michroma&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap');"
+    tokens = (root / "static/tokens.css").read_text(encoding="utf-8")
+    layout = (root / "ui/studio.css").read_text(encoding="utf-8")
+    st.html(f"<style>{fonts}\n{tokens}\n{layout}</style>")
+
+
+def asset_uri(name):
+    """Small feature illustrations stay valid under hosted URL prefixes."""
+    asset = Path(__file__).resolve().parent.parent / "static" / name
+    mime = mimetypes.guess_type(asset.name)[0] or "application/octet-stream"
+    return f"data:{mime};base64," + base64.b64encode(asset.read_bytes()).decode("ascii")
 
 
 def metal_wordmark():
@@ -50,12 +67,14 @@ def about():
 
 
 def features():
-    st.html('''<section id="features"><h2>Features</h2><div class="features">
+    wave = asset_uri("feature-wave.png")
+    film = asset_uri("feature-filmstrip.jpg")
+    st.html(f'''<section id="features"><h2>Features</h2><div class="features">
     <article class="feature-card"><div class="feature-visual prompt-art" aria-hidden="true"><span>SCENE</span><strong>Rain on pavement</strong><small>Ambience · Tense</small></div>
     <h3>Shape the prompt</h3><p>Describe your scene, select references, and edit the sound direction.</p></article>
-    <article class="feature-card"><div class="feature-visual wave-art"><img src="app/static/feature-wave.png" alt="Waveform of the sample soundtrack"></div>
+    <article class="feature-card"><div class="feature-visual wave-art"><img src="{wave}" alt="Waveform of the sample soundtrack"></div>
     <h3>Generate audio</h3><p>Turn the reviewed prompt into a soundtrack you can play and download.</p></article>
-    <article class="feature-card"><div class="feature-visual film-art"><img src="app/static/feature-filmstrip.jpg" alt="Three frames from the demo clip"></div>
+    <article class="feature-card"><div class="feature-visual film-art"><img src="{film}" alt="Three frames from the demo clip"></div>
     <h3>Preview with footage</h3><p>Play your uploaded clip with the selected audio in one preview.</p></article>
     </div></section>''')
 

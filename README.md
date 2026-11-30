@@ -1,12 +1,12 @@
 # SceneSound
 
 A TAC 459 team project that helps filmmakers turn a written scene description
-into an editable audio prompt and, eventually, a generated soundscape.
+into an editable audio prompt and a generated soundscape.
 
-The current version is a working local NLP and prompt-drafting starter. Stable
-Audio generation, generated-audio playback/download, and combined video/audio
-export are planned and are not implemented in the latest code reviewed for
-this README.
+The current code includes local NLP retrieval, editable prompts, Stable Audio
+submission and status checks, audio playback/download, and video/audio preview
+assembly with FFmpeg. Live API access requires a configured Stability API key
+and credits. See `UI_FIXES.md` for the latest review and its verification limits.
 
 ## Current features
 
@@ -15,26 +15,32 @@ this README.
 - Retrieve sound-description references using TF-IDF and cosine similarity.
 - Let the user choose references; none are selected automatically.
 - Build, edit, and download a text prompt.
+- Submit an audio generation and check its status without resubmitting.
+- Play and download completed audio; retain it while editing a new request.
+- Combine an uploaded MP4 with audio and download the resulting MP4.
+- Try bundled sample audio without making an API call.
 
 The current app uses the written description, not automatic video analysis.
-No API key, model-weight download, FFmpeg installation, or paid request is
-needed for the features above.
+Text retrieval and sample playback do not need an API key. Generating new audio
+requires a Stability API key and credits. Video preview assembly needs FFmpeg
+on the host and the Python dependencies listed in `requirements.txt`.
 
-## Planned MVP workflow
+## MVP workflow
 
 1. Enter a scene description and choose audio settings.
 2. Retrieve and select relevant text references.
 3. Build and edit the audio prompt.
 4. Click **Generate audio** to submit the edited prompt to Stable Audio.
 5. Play and download the generated result.
+6. If footage is uploaded, build and download a combined video preview.
 
-Stable Audio is the proposed external AI API. Gemini is not part of the current
+Stable Audio is the integrated external AI API. Gemini is not part of the current
 plan: the team's Python code constructs the prompt directly. Confirm with the
 instructor that Stable Audio satisfies the course's frontier-model API
 requirement. TF-IDF retrieval demonstrates NLP concepts but is not an LLM.
 
-Video/audio assembly with FFmpeg is a later extension once the core workflow
-works.
+Video/audio previews use `mvp/preview.py`. The original soundtrack is replaced;
+shorter generated audio is padded and longer audio is trimmed to the video.
 
 ## Setup
 
@@ -61,7 +67,8 @@ Or activate it in Windows PowerShell:
 .venv\Scripts\Activate.ps1
 ```
 
-Install dependencies and launch:
+Install dependencies and launch (video preview also needs FFmpeg installed;
+`packages.txt` configures it on Streamlit Community Cloud):
 
 ```bash
 python -m pip install -r requirements.txt
@@ -203,7 +210,8 @@ course guidance.
   may still retrieve traffic descriptions. Users must review the results.
 - Mood is user-selected; no mood or sentiment classifier is implemented.
 - Requested duration is not yet checked against the uploaded video's duration.
-- The app does not yet synchronize or mix video and generated audio.
+- Combined previews replace source audio; dialogue-preserving mixing and a
+  multi-track editing timeline are not implemented.
 - Check blank input, no-overlap queries, audio-type filtering, selected
   references, manual prompt edits, and prompt downloads.
 - Once audio is connected, verify that playback, downloads, and ordinary widget
@@ -218,9 +226,11 @@ retrieval and prompt construction for relevant queries, no-overlap queries,
 blank input, audio-type filtering, ranking, and preservation of scene text.
 These checks do not establish audio quality or complete end-to-end operation.
 
-No completed Stable Audio API integration or combined video/audio export is
-present in the latest code reviewed. Record live API and media tests here as
-the team implements them.
+API integration and combined video/audio export are present in this version.
+The latest review checked Python syntax, sample media, and application logic
+with mocked UI/API calls. The authoring environment could not install Streamlit,
+requests, or PyAV, so full Streamlit execution and live API generation must be
+verified locally. See `UI_FIXES.md` for the check list.
 
 ## References
 
