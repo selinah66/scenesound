@@ -1,257 +1,211 @@
-"""Run with: streamlit run prototypes/comparison/app.py from the repo root."""
-
-from __future__ import annotations
-
-import hashlib
-import sys
-from pathlib import Path
+"""Run using: python -m streamlit run app.py"""
 
 import streamlit as st
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from mvp.audio import StableAudioError, fetch_audio_result, start_audio_generation
+from pathlib import Path
+from mvp.nlp import load_sound_descriptions, retrieve_examples
 from mvp.prompts import build_prompt
-from prototypes.comparison.preview import PreviewError, create_preview
+from mvp.audio import (
+    StableAudioError,
+    start_audio_generation,
+    fetch_audio_result,)
 
+st.set_page_config(page_title="SceneSound starter", page_icon="🎬", layout="centered")
+st.title("SceneSound")
+st.caption("Draft scene-based audio prompts, then generate and download soundtracks using Stable Audio.")
 
-st.set_page_config(page_title="SceneSound A/B comparison", page_icon="🎬", layout="wide")
-st.title("SceneSound · Soundtrack comparison")
-st.caption("Keep the scene, mood, and duration fixed. Compare two musical styles on the same clip.")
+video = st.file_uploader("Optional: preview an MP4 clip", type=["mp4"])
+if video is not None:
+    st.video(video)
+st.caption("The written description drives retrieval and this starter does not analyze video yet.")
 
-
-def blank_version() -> dict:
-    return {
-        "generation_id": None,
-        "status": "not started",
-        "submitted_prompt": None,
-        "submitted_style": None,
-        "audio_bytes": None,
-        "audio_source": None,
-        "preview_bytes": None,
-        "preview_video_id": None,
-        "error": None,
-        "draft_signature": None,
-        "prompt": "",
-    }
-
-
-versions = st.session_state.setdefault(
-    "comparison_versions", {"A": blank_version(), "B": blank_version()}
+scene = st.text_area(
+    "Describe the setting and sounds you want",
+    value="A rainy city alley at night with distant traffic.",
 )
-
-with st.container(border=True):
-    st.subheader("Shared settings")
-    video = st.file_uploader(
-        "Upload one short video", type=["mp4", "mov", "m4v"], key="comparison_video"
-    )
-    scene = st.text_area(
-        "Scene description",
-        value="A rainy nighttime alley with distant traffic",
-        key="comparison_scene",
-    )
-    shared_left, shared_right = st.columns(2)
-    with shared_left:
-        mood = st.selectbox(
-            "Intended mood", ["Tense", "Calm", "Melancholic", "Joyful", "Urgent"],
-            key="comparison_mood",
-        )
-        audio_type = st.selectbox(
-            "Audio type", ["Instrumental music", "Ambience", "Sound effect"],
-            key="comparison_audio_type",
-        )
-    with shared_right:
-        duration = st.slider("Target duration (seconds)", 5, 30, 10, key="comparison_duration")
-        audio_mode = st.radio(
-            "Audio source", ["Saved audio (no credits)", "Generate with Stable Audio"],
-            horizontal=True, key="comparison_audio_mode",
-        )
-
-styles_by_type = {
-    "Instrumental music": [
-        "Sparse piano with low repeating notes",
-        "Sustained low strings with restrained percussion",
-        "Soft pulsing synth with distant piano",
-        "Muted orchestral brass with slow swells",
-    ],
-    "Ambience": [
-        "Steady rain with distant city traffic",
-        "Close rain drops, hollow alley echoes, and low wind",
-        "Sparse water drips over a quiet urban hum",
-        "Heavy rain with occasional distant thunder",
-    ],
-    "Sound effect": [
-        "A single metal door creak followed by a soft slam",
-        "Distant footsteps approaching across wet pavement",
-        "A passing car splashing through a puddle",
-        "A brief gust of wind rattling a loose sign",
-    ],
-}
-style_options = styles_by_type[audio_type]
-style_cols = st.columns(2)
-styles: dict[str, str] = {}
-with style_cols[0]:
-    st.subheader("Version A")
-    styles["A"] = st.selectbox("Style A", style_options, index=0, key="style_a")
-with style_cols[1]:
-    st.subheader("Version B")
-    styles["B"] = st.selectbox("Style B", style_options, index=1, key="style_b")
-
-video_bytes = video.getvalue() if video is not None else None
-video_id = hashlib.sha256(video_bytes).hexdigest() if video_bytes else None
-if st.session_state.get("comparison_video_id") != video_id:
-    for version in versions.values():
-        version["preview_bytes"] = None
-        version["preview_video_id"] = None
-    st.session_state["comparison_video_id"] = video_id
-if video_bytes:
-    st.video(video_bytes)
-    st.caption("The source video's original audio is excluded from both previews.")
-
-for label in ("A", "B"):
-    state = versions[label]
-    signature = (scene.strip(), mood, audio_type, duration, styles[label])
-    if state["draft_signature"] != signature:
-        if scene.strip():
-            base = build_prompt(scene, mood, audio_type, duration, [])
-            state["prompt"] = f"{base}\nMusical / sound style: {styles[label]}."
-        else:
-            state["prompt"] = "Enter a scene description to draft this prompt."
-        state["draft_signature"] = signature
-        st.session_state[f"comparison_prompt_{label}"] = state["prompt"]
-
-columns = st.columns(2, gap="large")
-for label, column in zip(("A", "B"), columns):
-    state = versions[label]
-    with column:
-        st.markdown(f"### Version {label}")
-        st.caption(f"Selected style: {styles[label]}")
-        prompt = st.text_area(
-            f"Editable prompt {label}", value=state["prompt"], height=210,
-            key=f"comparison_prompt_{label}",
-        )
-        state["prompt"] = prompt
-
-        if audio_mode == "Saved audio (no credits)":
-            saved_audio = st.file_uploader(
-                f"Upload saved soundtrack {label}",
-                type=["mp3", "wav", "m4a", "aac", "ogg"],
-                key=f"saved_audio_{label}",
-            )
-            if saved_audio is not None:
-                new_audio = saved_audio.getvalue()
-                audio_id = hashlib.sha256(new_audio).hexdigest()
-                if audio_id != state.get("saved_audio_id"):
-                    state["audio_bytes"] = new_audio
-                    state["saved_audio_id"] = audio_id
-                    state["audio_source"] = "saved upload"
-                    state["preview_bytes"] = None
-                    state["preview_video_id"] = None
-                    state["status"] = "saved audio ready"
-        else:
-            generate_col, check_col = st.columns(2)
-            with generate_col:
-                if st.button(
-                    f"Generate {label}", key=f"generate_{label}",
-                    disabled=not prompt.strip() or bool(state["generation_id"]),
-                ):
-                    try:
-                        api_key = st.secrets["STABILITY_API_KEY"]
-                        job_id = start_audio_generation(prompt, duration, api_key)
-                        state["generation_id"] = job_id
-                        state["submitted_prompt"] = prompt
-                        state["submitted_style"] = styles[label]
-                        state["status"] = "generating"
-                        state["error"] = None
-                        st.success(f"Version {label} generation submitted. Its status is tracked independently.")
-                    except (KeyError, FileNotFoundError):
-                        st.error("Add STABILITY_API_KEY to .streamlit/secrets.toml.")
-                    except (StableAudioError, ValueError) as error:
-                        state["error"] = str(error)
-                        state["status"] = "failed"
-                        st.error(f"Version {label}: {error}")
-            with check_col:
-                if st.button(
-                    f"Check {label}", key=f"check_{label}",
-                    disabled=not state["generation_id"],
-                ):
-                    try:
-                        api_key = st.secrets["STABILITY_API_KEY"]
-                        audio = fetch_audio_result(state["generation_id"], api_key)
-                        if audio is None:
-                            state["status"] = "generating"
-                            st.info(f"Version {label} is still generating. Check again later.")
-                        else:
-                            state["audio_bytes"] = audio
-                            state["audio_source"] = "Stable Audio"
-                            state["generation_id"] = None
-                            state["status"] = "complete"
-                            state["error"] = None
-                            st.success(f"Version {label} audio is ready.")
-                    except (KeyError, FileNotFoundError):
-                        st.error("Add STABILITY_API_KEY to .streamlit/secrets.toml.")
-                    except (StableAudioError, ValueError) as error:
-                        state["error"] = str(error)
-                        state["status"] = "failed"
-                        st.error(f"Version {label}: {error}")
-
-        if state["generation_id"]:
-            st.info(f"Status: {state['status']} · ID retained for the next check")
-        elif state["status"]:
-            st.caption(f"Status: {state['status']}")
-        if state["error"]:
-            st.error(state["error"])
-
-        if state["audio_bytes"]:
-            st.audio(state["audio_bytes"], format="audio/mpeg")
-            st.caption(
-                f"Current soundtrack source: {state['audio_source']}. "
-                + (f"Submitted style: {state['submitted_style']}." if state["submitted_style"] else "")
-            )
-            if st.button(f"Build preview {label}", key=f"preview_{label}", disabled=not video_bytes):
-                try:
-                    state["preview_bytes"] = create_preview(video_bytes, state["audio_bytes"], duration)
-                    state["preview_video_id"] = video_id
-                    st.success(f"Version {label} preview is ready.")
-                except PreviewError as error:
-                    state["preview_bytes"] = None
-                    state["preview_video_id"] = None
-                    st.error(str(error))
-            if state["preview_bytes"] and state["preview_video_id"] == video_id:
-                st.video(state["preview_bytes"])
-                st.download_button(
-                    f"Download Version {label} MP4",
-                    data=state["preview_bytes"],
-                    file_name=f"scenesound_version_{label.lower()}.mp4",
-                    mime="video/mp4", key=f"download_preview_{label}",
-                )
-                st.download_button(
-                    f"Download Version {label} audio",
-                    data=state["audio_bytes"],
-                    file_name=f"scenesound_version_{label.lower()}.mp3",
-                    mime="audio/mpeg", key=f"download_audio_{label}",
-                )
-        elif audio_mode == "Generate with Stable Audio" and state["submitted_prompt"]:
-            st.caption("Previous submitted prompt: " + state["submitted_prompt"][:240])
-
-st.divider()
-st.subheader("Choose your preferred version")
-preference = st.radio(
-    "Which soundtrack fits the footage best?", ["A", "B", "No preference"],
-    horizontal=True, key="comparison_preference",
+mood = st.selectbox("Choose a mood", ["Tense", "Calm", "Melancholic", "Joyful", "Urgent"])
+audio_type = st.selectbox(
+    "What are you creating?", ["Ambience", "Sound effect", "Instrumental music"]
 )
-if preference in ("A", "B"):
-    preferred = versions[preference]
-    if preferred["preview_bytes"] and preferred["preview_video_id"] == video_id:
-        st.download_button(
-            f"Download preferred Version {preference}",
-            data=preferred["preview_bytes"],
-            file_name=f"scenesound_preferred_{preference.lower()}.mp4",
-            mime="video/mp4", key="download_preferred",
+duration = st.slider("Requested audio length (seconds)", 5, 20, 10)
+
+# Reset retrieval and prompt inputs.
+signature = (scene, mood, audio_type, duration)
+if st.session_state.get("input_signature") != signature:
+    for key in ("matches", "chosen_ids", "prompt_draft"):
+        st.session_state.pop(key, None)
+    st.session_state["input_signature"] = signature
+
+data_path = Path(__file__).resolve().parent / "data" / "sound_descriptions.csv"
+records = load_sound_descriptions(data_path)
+
+if st.button("1. Find sound ideas"):
+    st.session_state.pop("chosen_ids", None)
+    st.session_state.pop("prompt_draft", None)
+    try:
+        st.session_state["matches"] = retrieve_examples(scene, records, audio_type)
+    except ValueError as error:
+        st.error(str(error))
+
+matches = st.session_state.get("matches", [])
+chosen = []
+if "matches" in st.session_state:
+    if matches:
+        st.write("Suggested text references")
+        st.dataframe(
+            [{"description": row["description"], "similarity": round(row["score"], 3)}
+             for row in matches],
+            hide_index=True,
         )
+        lookup = {row["id"]: row for row in matches}
+        ids = st.multiselect(
+            "Keep only ideas that fit your scene (optional)",
+            options=list(lookup),
+            format_func=lambda sound_id: lookup[sound_id]["description"],
+            key="chosen_ids",
+            on_change=lambda: st.session_state.pop("prompt_draft", None),
+        )
+        chosen = [lookup[sound_id] for sound_id in ids]
+        st.caption("Similarity is based on vocabulary overlap, not confidence.")
     else:
-        st.info(f"Build the Version {preference} preview before downloading your preferred version.")
-else:
-    st.caption("No preference recorded. You can still download either completed preview above.")
+        st.info("No matching references found. You can still draft from your description.")
+
+if st.button("2. Build editable prompt"):
+    try:
+        st.session_state["prompt_draft"] = build_prompt(
+            scene, mood, audio_type, duration, chosen
+        )
+    except ValueError as error:
+        st.error(str(error))
+
+if "prompt_draft" in st.session_state:
+    prompt = st.text_area(
+        "3. Review and edit your prompt before submitting",
+        key="prompt_draft",
+        height=220,
+    )
+    st.download_button(
+        "Download prompt", data=prompt,
+        file_name="scenesound_prompt.txt", mime="text/plain",
+    )
+
+    # Member 3 & 4: preserve the existing job until it has been retrieved.
+    pending = "stable_audio_generation_id" in st.session_state
+    if st.button(
+        "4. Generate audio with Stable Audio",
+        disabled=pending or not prompt.strip(),
+    ):
+        try:
+            api_key = st.secrets["STABILITY_API_KEY"]
+            generation_id = start_audio_generation(
+                prompt=prompt, duration=duration, api_key=api_key,
+            )
+            st.session_state["stable_audio_generation_id"] = generation_id
+            # Save what was actually submitted, not what inputs say later.
+            st.session_state["audio_request"] = {
+                "prompt": prompt,
+                "duration": duration,
+                "signature": signature,
+            }
+            # Keep the previous completed audio while this request runs.
+            st.success("Audio generation submitted. Use Check status to retrieve it.")
+        except (FileNotFoundError, KeyError):
+            st.error("Add STABILITY_API_KEY to .streamlit/secrets.toml.")
+        except (StableAudioError, ValueError) as error:
+            st.error(str(error))
+
+# Outside prompt condition, a job can still be checked after the user changes the scene or clears/rebuilds the prompt.
+if "stable_audio_generation_id" in st.session_state:
+    st.info("An audio request is pending. Check it before submitting another.")
+
+    if st.button("Check Stable Audio status"):
+        try:
+            api_key = st.secrets["STABILITY_API_KEY"]
+            job_id = st.session_state["stable_audio_generation_id"]
+            audio_bytes = fetch_audio_result(job_id, api_key)
+
+            if audio_bytes is None:
+                st.info("Audio is still generating. Check again later.")
+            else:
+                st.session_state["audio_result"] = {
+                    **st.session_state.get("audio_request", {}),
+                    "data": audio_bytes,
+                    "filename": "scenesound_generated.mp3",
+                    "mime": "audio/mpeg",
+                    "source": "generated",
+                    "generation_id": job_id,
+                }
+                st.session_state.pop("stable_audio_generation_id", None)
+                st.session_state.pop("audio_request", None)
+                # Refresh the Generate button's disabled state.
+                st.rerun()
+        except (FileNotFoundError, KeyError):
+            st.error("Add STABILITY_API_KEY to .streamlit/secrets.toml.")
+        except (StableAudioError, ValueError) as error:
+            # Keep both the job ID and the last completed audio on an error.
+            st.error(str(error))
+
+    with st.expander("Trouble retrieving this request?"):
+        st.warning(
+            "If this request is no longer retrievable, you can forget it. "
+            "This does not cancel generation on Stability's servers. "
+            "A new generation may use additional credits."
+        )
+
+        if st.button("Forget pending request"):
+            st.session_state.pop("stable_audio_generation_id", None)
+            st.session_state.pop("audio_request", None)
+            st.rerun()
+
+# Member 4: this player remains visible even when no prompt draft is present.
+if "audio_result" in st.session_state:
+    result = st.session_state["audio_result"]
+    st.subheader("Last completed audio")
+
+    if result.get("source") == "generated":
+        st.caption("Generated with Stable Audio.")
+    else:
+        # A result left over from an older app version may lack metadata.
+        st.caption("Previously saved audio; source details are unavailable.")
+
+    if "duration" in result:
+        st.caption(f"Requested length: {result['duration']} seconds.")
+
+    if "signature" not in result or "prompt" not in result:
+        st.info("The original request details are unavailable for this saved result.")
+    elif (
+        result["signature"] != signature
+        or result["prompt"] != st.session_state.get("prompt_draft")
+    ):
+        st.info(
+            "This audio belongs to an earlier request. Generate again when "
+            "you are ready to update it."
+        )
+
+    st.audio(result["data"], format=result["mime"])
+    st.download_button(
+        "Download audio", data=result["data"],
+        file_name=result["filename"], mime=result["mime"],
+    )
+
+# Test audio uses a separate state key so it cannot replace generated audio.
+if st.button("Load test audio (no API call)"):
+    audio_path = Path(__file__).resolve().parent / "data" / "test_audio.mp3"
+    try:
+        test_bytes = audio_path.read_bytes()
+        if not test_bytes:
+            raise ValueError("The test MP3 is empty. Please use a playable MP3.")
+        st.session_state["test_audio_result"] = test_bytes
+    except OSError:
+        st.error("Could not read data/test_audio.mp3. Check the file and permissions.")
+    except ValueError as error:
+        st.error(str(error))
+
+if "test_audio_result" in st.session_state:
+    st.subheader("Test audio — not AI-generated")
+    st.audio(st.session_state["test_audio_result"], format="audio/mpeg")
+    st.download_button(
+        "Download test audio", data=st.session_state["test_audio_result"],
+        file_name="scenesound_test.mp3", mime="audio/mpeg",
+    )
+
+# Members 5/6: later add a combined video/audio preview using FFmpeg.
