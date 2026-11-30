@@ -1,0 +1,138 @@
+/* =========================================================================
+   SceneSound design tokens  ·  v1.0
+   Single source of truth. Every colour, size, space and motion value in the
+   UI must come from here. Do not hard-code values in components.
+   Fonts to load (Google Fonts):
+   https://fonts.googleapis.com/css2?family=Michroma&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap
+   ========================================================================= */
+
+:root {
+  /* ---------- Colour: neutrals (Pearl Blue) ---------- */
+  --color-bg:            #ffffff;  /* page */
+  --color-surface:       #f5f7fc;  /* cards, panels, tags */
+  --color-ink:           #0f1222;  /* primary text, primary button */
+  --color-muted:         #5b6075;  /* secondary text (6.2:1 on bg) */
+  --color-line:          #e4e7f1;  /* decorative dividers and card borders only */
+  --color-line-strong:   #838aa1;  /* form control borders (3.4:1 on bg) */
+  --color-accent:        #4563f2;  /* links, focus ring, progress, selection */
+  --color-accent-ink:    #2f49c9;  /* accent for small text on tinted surfaces (7.2:1) */
+
+  /* ---------- Colour: status ---------- */
+  --color-success:       #117a3d;  --color-success-bg: #e8f6ee;
+  --color-error:         #b3261e;  --color-error-bg:   #fdecea;
+  --color-warning:       #8a5300;  --color-warning-bg: #fff4e0;
+
+  /* ---------- Metal gradient (decorative only, never behind text) ---------- */
+  --gradient-metal:      linear-gradient(90deg,  #4563f2 0%, #ef73b4 25%, #8fdfff 58%, #ffffff 100%);
+  --gradient-metal-diag: linear-gradient(135deg, #4563f2 0%, #ef73b4 25%, #8fdfff 58%, #ffffff 100%);
+  --metal-stop-0: #4563f2;  --metal-stop-1: #ef73b4;
+  --metal-stop-2: #8fdfff;  --metal-stop-3: #ffffff;
+
+  /* ---------- Typography: families ---------- */
+  --font-display: 'Michroma', 'Manrope', system-ui, sans-serif;   /* wordmark + H1/H2 only */
+  --font-text:    'Manrope', -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --font-mono:    'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* ---------- Typography: sizes (fluid where marked) ---------- */
+  --text-h1:      clamp(32px, 5vw, 56px);     /* Michroma */
+  --text-h2:      clamp(22px, 3vw, 34px);     /* Michroma */
+  --text-h3:      clamp(19px, 2vw, 22px);     /* Manrope 700 */
+  --text-h4:      17px;                       /* Manrope 700 */
+  --text-lead:    clamp(18px, 1.6vw, 20px);   /* Manrope 500 */
+  --text-body:    17px;                       /* 16px below 480px */
+  --text-small:   15px;
+  --text-caption: 13px;
+  --text-label:   12px;                       /* IBM Plex Mono, uppercase */
+
+  /* ---------- Typography: weights, leading, tracking ---------- */
+  --weight-display: 400;      /* Michroma has one weight */
+  --weight-regular: 400;
+  --weight-medium:  500;
+  --weight-semibold:600;
+  --weight-bold:    700;
+
+  --leading-display: 1.15;
+  --leading-heading: 1.25;
+  --leading-body:    1.6;
+  --leading-small:   1.5;
+  --leading-tight:   1.2;
+
+  --tracking-display: 0.005em;   /* Michroma titles */
+  --tracking-heading: -0.015em;  /* Manrope headings */
+  --tracking-body:    0;
+  --tracking-label:   0.08em;    /* mono uppercase labels */
+
+  /* ---------- Layout ---------- */
+  --measure-body:   65ch;      /* paragraph line length: 60 to 72ch */
+  --measure-lead:   620px;
+  --measure-narrow: 680px;     /* long-form reading column */
+  --container:      1120px;    /* default content width */
+  --container-wide: 1280px;    /* hero and full-bleed sections */
+  --gutter:         24px;      /* 16px below 760px */
+  --grid-gap:       24px;
+  --page-pad:       24px;      /* 16px below 760px */
+  --nav-height:     64px;
+
+  /* ---------- Spacing (4px base) ---------- */
+  --space-1: 4px;   --space-2: 8px;   --space-3: 12px;  --space-4: 16px;
+  --space-5: 24px;  --space-6: 32px;  --space-7: 48px;  --space-8: 64px;
+  --space-9: 88px;  --space-10: 120px;
+  --section-space: 88px;       /* 64px below 1024px, 48px below 760px */
+
+  /* ---------- Radius ---------- */
+  --radius-sm:   8px;      /* checkbox, small chip */
+  --radius-md:   12px;     /* textarea, select, toast */
+  --radius-lg:   20px;     /* cards */
+  --radius-xl:   28px;     /* player card, CTA band */
+  --radius-full: 999px;    /* buttons, tags, single-line inputs */
+
+  /* ---------- Controls ---------- */
+  --control-sm: 36px;
+  --control-md: 44px;      /* default, and the minimum touch target */
+  --control-lg: 52px;
+  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
+
+  /* ---------- Elevation ---------- */
+  --shadow-sm:   0 1px 2px rgba(15, 18, 34, .06);
+  --shadow-md:   0 10px 28px rgba(69, 99, 242, .22);                  /* hover glow on primary */
+  --shadow-card: 0 14px 36px -18px rgba(15, 18, 34, .18);
+  --shadow-float:0 30px 60px -30px rgba(69, 99, 242, .45);            /* player card */
+
+  /* ---------- Motion ---------- */
+  --ease:        cubic-bezier(.2, .7, .2, 1);
+  --duration-1:  150ms;    /* hover, press */
+  --duration-2:  250ms;    /* panels, colour changes */
+  --duration-3:  400ms;    /* page-level transitions */
+
+  /* ---------- Z-index ---------- */
+  --z-nav: 20;  --z-overlay: 40;  --z-modal: 50;  --z-toast: 60;
+
+  /* ---------- Breakpoints (reference only; CSS variables cannot be used in
+     media queries, so write the values literally) ----------
+     sm 480px · md 760px · lg 1024px · xl 1280px                              */
+}
+
+@media (max-width: 760px) {
+  :root { --gutter: 16px; --page-pad: 16px; }
+}
+@media (max-width: 1024px) { :root { --section-space: 64px; } }
+@media (max-width: 760px)  { :root { --section-space: 48px; } }
+@media (max-width: 480px)  { :root { --text-body: 16px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --duration-1: 1ms; --duration-2: 1ms; --duration-3: 1ms; }
+}
+
+/* ---------- Minimal base ---------- */
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+::selection { background: color-mix(in srgb, var(--color-accent) 22%, transparent); }

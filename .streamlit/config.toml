@@ -1,0 +1,10 @@
+[server]
+enableStaticServing = true
+
+[theme]
+base = "light"
+# Streamlit uses this value to draw the native slider. Matches --color-accent.
+primaryColor = "#4563f2"
+
+[client]
+toolbarMode = "minimal"
