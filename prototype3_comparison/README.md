@@ -1,4 +1,4 @@
-# SceneSound — Soundtrack Comparison Prototype
+# SceneSound — Prototype 3: Comparison A/B Prototype
 
 **Pair 3: Comparison · TAC 459 Applied Natural Language Processing and Generative AI**
 
