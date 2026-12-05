@@ -69,8 +69,6 @@ Use retrieval and prompt construction without credentials, or load the bundled s
 
 The interface follows a guided sequence: **Describe → Retrieve → Review prompt → Generate → Preview and download**. Users review both references and prompt text before making a generation request. The sample-audio route allows exploration without generation credits.
 
-**MVP screenshots are not included in this README revision.** The available comparison-prototype screenshots document a separate interface and are not presented as MVP captures. This section describes the MVP design; it is not a substitute for actual MVP UI screenshots in the submission’s design documentation.
-
 ## 5. Architecture and technical approach
 
 Streamlit coordinates the user interface and session state. Local Python modules retrieve text references and construct a prompt. The Stable Audio integration handles generation, and FFmpeg assembles audio/video previews.
