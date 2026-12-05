@@ -77,19 +77,19 @@ These desktop captures show the working shared MVP. The selected images document
 
 After submission, the interface confirms that the request is pending and provides **Check generation status** to retrieve the existing job. The expanded help panel explains that **Forget pending request** removes local tracking without cancelling generation on Stability AI’s servers. The prompt excerpt above shows the scene, mood, duration, and selected sound reference.
 
-![MVP pending generation with status checking, request-recovery controls, and an excerpt of the editable prompt](screenshots/mvp/01-generation-status.webp)
+![MVP pending generation with status checking, request-recovery controls, and an excerpt of the editable prompt](screenshots/01-generation-status.webp)
 
 ### Figure 2. Completed audio, playback, and download
 
 The completed result appears with an audio player and its requested 10-second length. Users can download the audio or choose **Preview with this audio** to hear it with their footage. **Try sample audio (no API call)** provides an alternative for exploring playback without a new generation.
 
-![MVP completed audio player with download, video-preview, and sample-audio controls](screenshots/mvp/02-completed-audio.webp)
+![MVP completed audio player with download, video-preview, and sample-audio controls](screenshots/02-completed-audio.webp)
 
 ### Figure 3. Video preview and export
 
 The uploaded nighttime clip is displayed in a combined video preview with a **Download video preview** button. The supplied 68-second test preview uses the bundled sample music. It demonstrates preview assembly separately from the 10-second generated audio; see the Examples section below.
 
-![MVP combined nighttime video preview with a video download button and sample-audio option](screenshots/mvp/03-video-preview.webp)
+![MVP combined nighttime video preview with a video download button and sample-audio option](screenshots/03-video-preview.webp)
 
 ## 5. Architecture and technical approach
 
