@@ -1,13 +1,20 @@
 # SceneSound · Prototype 1 · Annie + Lana
 
-This branch integrates Lana's editing workspace with Annie's independent sound
-layers and the team's existing Python Stable Audio client. The starter MVP in
-`app.py` remains available. No video-frame analysis is performed: the written
-scene description and edited track prompt drive generation.
+## This prototype allows users to have more control over their soundtrack by letting them shape the scene’s mood and write a separate prompt for each sound . Each soundtrack is further seperated into indivdual audio layers such as ambine, action effects, and music. The editing workspace further allows them to edit, trim, and have more personal control over the audio as if using a real audio editing software.
 
-[Read Annie’s checkpoint walkthrough and try the demo exports](prototypes/prototype-1/README.md).
+## Purpose
 
-## Hosted prototype
+Prototype 1 gives filmmakers control over both the sounds they generate and how those sounds fit their footage. They can set the mood of a scene and give ambience, action effects, and music their own prompts, so they can keep the rain they like while asking for more urgent footsteps. In the editing workspace, they can audition takes against the picture, trim or fade each sound, and adjust its volume in the final mix.
+
+## User flow
+
+1. **Start a scene.** Upload a short MP4 and describe the setting, action, and intended feeling, or choose **Try the sample scene** for a key-free walkthrough.
+2. **Choose tracks.** Review the suggested ambience, action/Foley, and music, user can select multiple tracks to compose a final audio generation. 
+3. **Direct one sound.** Under **Scene & mood**, adjust tone from dark to bright and energy from still to driven. Select a track, edit its prompt and intensity, and audition a demo take. To try a different direction, regenerate just that track. Earlier takes stay in the library.
+4. **Edit against the picture.** Play the timeline, solo or mute tracks, adjust volume, trim a clip, and add fades. Organize takes in mood bins and use your preferred take in the mix.
+5. **Save or export.** Save locally to revisit the edit. Download a selected clip or full mix as WAV or MP3. With uploaded footage, export an MP4 to review the mix against the picture.
+
+## Prototype
 
 **Live app:** https://prototype-1-annie-and-lana.streamlit.app/
 
@@ -35,65 +42,48 @@ python -m pip install -r requirements.txt
 python -m streamlit run prototype_app.py
 ```
 
-Alternatively, run `app.py` and open **Prototype 1** in the page navigation.
-For Streamlit Community Cloud, select branch `prototype-1-annie-and-lana` and
-entry file `prototype_app.py`.
+Run these commands from the repository root. To open the shared MVP, run `python -m streamlit run app.py`.
 
-## Real Stable Audio
+## Screenshots
 
-Both the original `main` MVP and Annie's branch already contain
-`mvp/audio.py`, which submits text-to-audio jobs and retrieves completed MP3s.
-The new interface calls that same module through `scene_editor/backend.py`.
+**Track suggestions.** Choose which sounds to bring into the workspace.
 
-Set `STABILITY_API_KEY` as a server environment variable or in Streamlit
-Secrets (local `.streamlit/secrets.toml`, excluded by `.gitignore`):
+![Suggested tracks after choosing a sample scene](prototypes/prototype-1/screenshots/suggestions.png)
 
-```toml
-STABILITY_API_KEY = "your-own-key"
-```
+**Editing workspace.** The footage sits above the track timeline, with saved takes on the left and the selected track’s controls on the right.
 
-You can also enter a session-only key in the app's **Generation setup**
-password field. It stays in the Python session and is never sent to the editor
-component, browser storage, Git, or logs.
+![Editing workspace after exporting the demonstration mix](prototypes/prototype-1/screenshots/workspace.png)
 
-1. Use **Check API key** in Generation setup to verify authentication without
-   starting a generation. Upload an MP4 under 25 MB and describe the scene.
-2. With **Stable Audio** selected, click **Suggest audio layers** to generate
-   one preview for the requested layer. Choose **Suggestions only (no credits)**
-   or **Try the sample scene** to explore the prompts without using credits.
-3. Listen to the preview in Suggestions. Generate Foley or music from its
-   card if you want it. Each preview submits a separate request and uses
-   credits. **Check status** retrieves the same job if it is still pending.
-4. Open the workspace to edit included previews as **Stable Audio** takes.
-   Use **Generate Stable Audio take** in the workspace to create another take.
-   Completed takes keep the exact submitted prompt, duration, mood, and intensity.
+Download the same local-demo mix as [WAV](prototypes/prototype-1/exports/demo-mix.wav), [MP3](prototypes/prototype-1/exports/demo-mix.mp3), or [video with audio](prototypes/prototype-1/exports/demo-mix.mp4). These are browser exports from the checkpoint demo using synthesized tracks and test footage. They demonstrate editing and export.
 
-Demo takes are synthesized locally and clearly labeled. They do not respond to
-arbitrary prompt text. Changing to Stable Audio mode does not automatically
-submit the existing demo tracks. A missing or invalid key produces a visible
-configuration/provider error; the app never substitutes demo audio for a failed
-Stable Audio request. Forgetting a job does not cancel it at the provider.
+## Example Run
 
-Deployment checks use the no-credit mode. Offline tests exercise the API contract and editor request, status, and result path with simulated responses.
+Lana used a trimmed excerpt from Annie’s short film as the visual reference for a 12-second Stable Audio score. An older woman angrily bags her clothes, then hesitates at the trash bin. The cut gave Lana a specific moment to score: as the woman pauses, the violin should fall away to a single cello note, leaving room for the remembered question, “What’s your wish?”
 
-## Editing and organization
+[Listen to Lana’s exported orchestral score (MP3, 12 seconds)](prototypes/prototype-1/exports/lana-orchestral-score.mp3)
 
-- Annie's mood suggestion uses her original TF-IDF reference model, with the
-  draggable dark–bright / still–driven map and sliders. Custom/Other mood text
-  is preserved.
-- Add, rename, remove, or independently regenerate ambience, action/Foley, and
-  music tracks. Control intensity, prompt, volume, mute, and solo per track.
-- Original footage audio starts enabled and has its own volume, mute, and solo.
-  A silent or unsupported source shows an unavailable source row.
-- Trim by dragging a timeline edge or entering in/out times. Add fades while
-  keeping the original take intact. Clip placement stays at its source time.
-- Generations remain selectable in Saved takes. Use **Move to mood bin** on any saved take to file it.
-- Double-click a mood bin or use its pencil button to rename it. All takes
-  remain in the renamed bin; original generation snapshots remain unchanged.
-- Scene, mood, and intensity changes protect manual prompt edits. Review and
-  explicitly apply an updated draft when desired.
+**Prompt used**
 
-## Save, export, and limits
+> An old lady is angrily going through her closet to throw her old clothes away in a trash bag. Cut to her furiously opening the door and stomping outside to throw the trash bag to the bin. Then, before she puts the trash bag in, she hesitates, and we hear a voice over asking "what's her wish". I want the scene to feel melancholy at the begining and softer towards the end. Let's do a 12-second instrumental orchestral score for a quiet, emotional film scene. Begin with a plaintive solo violin over soft viola and cello. Use a simple, descending melody with a little tension in the bowing as an older woman angrily stuffs her old clothes into a trash bag and carries it outside. Underneath her frustration, the music should feel like she’s grieving something she isn’t ready to let go of. As she pauses just before dropping the bag into the bin, let the violin melody fall away and leave a single, soft cello note. Fade it almost to silence so her friend’s remembered question, “What’s your wish?”, has room to land. Keep the ending tender and unresolved. Score only. No vocals, spoken words, percussion, or sound effects.
+
+## Technical approach
+
+| Component | Responsibility |
+|---|---|
+| [Streamlit entry point](prototype_app.py) and [component bridge](scene_editor/__init__.py) | Open the browser editor and route track requests to the Python backend. |
+| [Mood model](mvp/mood.py) | Compare the written scene with labeled examples using TF-IDF similarity to suggest tone and energy coordinates. The filmmaker can move the suggested point. |
+| [Editor backend](scene_editor/backend.py) and [audio client](mvp/audio.py) | Validate requests, track pending jobs, and associate a completed take with the settings used to request it. |
+| [Timeline editor](scene_editor/frontend/editor.js) and [media export](scene_editor/frontend/media-export.js) | Apply track edits and mix controls in the browser, synchronize playback with footage, and encode the output. |
+
+
+
+## Known limitations
+
+- Scene and mood suggestions use the written description. The prototype does not analyze video frames. Suggested tracks can miss a specific cue or include a sound the filmmaker explicitly excluded; review them before opening the workspace.
+- Local demo mode synthesizes category examples. Custom text-to-audio generation requires Stable Audio credentials and credits.
+- Audio-only mix exports can follow the requested soundtrack length while MP4 follows the footage length. Check both durations when preparing assets for another editor.
+
+### Browser storage and export behavior
 
 Project metadata and edits save in browser local storage. Actual generated
 audio saves in IndexedDB in that browser; demo audio is reconstructed from its
@@ -112,16 +102,3 @@ Browser storage is not a backup. Export important work before clearing browser
 data or switching computers. This class prototype is not a deployed shared
 project service.
 
-## Validation
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-The original API-contract tests and new backend integration tests make no live
-API calls. Browser checks additionally cover bin renaming, prompt protection,
-retaining generations and restoring their audio after reload, original-audio
-mixing, and playable WAV/MP3/MP4 exports.
-
-The client-side MP3 encoder is unmodified `lamejs` 1.2.1; its source and license
-notices are included in `scene_editor/frontend/vendor`.
