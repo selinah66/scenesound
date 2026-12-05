@@ -1,6 +1,6 @@
 # SceneSound · Prototype 1 · Annie + Lana
 
-Shape the mood of a scene and write separate prompts for ambience, action effects, and music. Edit and trim each layer against the footage in the workspace.
+## This prototype allows users to have more control over their soundtrack by letting them shape the scene’s mood and write a separate prompt for each sound . Each soundtrack is further seperated into indivdual audio layers such as ambine, action effects, and music. The editing workspace further allows them to edit, trim, and have more personal control over the audio as if using a real audio editing software.
 
 ## Purpose
 
@@ -9,9 +9,9 @@ Prototype 1 gives filmmakers control over both the sounds they generate and how 
 ## User flow
 
 1. **Start a scene.** Upload a short MP4 and describe the setting, action, and intended feeling, or choose **Try the sample scene** for a key-free walkthrough.
-2. **Choose tracks.** Review the Ambience, Action & Foley, and Music cards. Explicit requests like “score only” set the initial layer selection. **Suggestions only (no credits)** is the default. Choose **Stable Audio** to generate a preview for the requested layer, then generate additional layers from their cards if needed.
+2. **Choose tracks.** Review the suggested ambience, action/Foley, and music, user can select multiple tracks to compose a final audio generation.
 3. **Direct one sound.** Under **Scene & mood**, adjust tone from dark to bright and energy from still to driven. Select a track, edit its prompt and intensity, and audition a demo take. To try a different direction, regenerate just that track. Earlier takes stay in the library.
-4. **Edit against the picture.** Play the timeline, solo or mute tracks, adjust volume, trim a clip, and add fades. Use **Move to mood bin** on a saved take to file it without changing the mix.
+4. **Edit against the picture.** Play the timeline, solo or mute tracks, adjust volume, trim a clip, and add fades. Organize takes in mood bins and use your preferred take in the mix.
 5. **Save or export.** Save locally to revisit the edit. Download a selected clip or full mix as WAV or MP3. With uploaded footage, export an MP4 to review the mix against the picture.
 
 ## Prototype
@@ -42,11 +42,9 @@ python -m pip install -r requirements.txt
 python -m streamlit run prototype_app.py
 ```
 
-Run these commands from the repository root on the `prototype-1-annie-and-lana` branch. The MVP entry point is `app.py`.
+Run these commands inside [`prototypes/prototype-1/`](https://github.com/selinah66/scenesound/tree/aa5334402c2eb53a49952dc1db4ff58017057b5b/prototypes/prototype-1). The shared MVP has its own entry point at the repository root.
 
-## Checkpoint screenshots and demo exports
-
-These examples show the checkpoint version from before the updated Suggestions cards and mood bin controls.
+## Screenshots
 
 **Track suggestions.** Choose which sounds to bring into the workspace.
 
@@ -56,14 +54,14 @@ These examples show the checkpoint version from before the updated Suggestions c
 
 ![Editing workspace after exporting the demonstration mix](screenshots/workspace.png)
 
-Download the same local-demo mix as [WAV](exports/demo-mix.wav), [MP3](exports/demo-mix.mp3), or [video with audio](exports/demo-mix.mp4). These are browser exports from the checkpoint demo using synthesized tracks and test footage. They demonstrate editing and export using the local demo.
+Download the same local-demo mix as [WAV](exports/demo-mix.wav), [MP3](exports/demo-mix.mp3), or [video with audio](exports/demo-mix.mp4). These are browser exports from the checkpoint demo using synthesized tracks and test footage. They demonstrate editing and export. A real Stable Audio generation capture is still pending.
 
 ## Technical approach
 
 | Component | Responsibility |
 |---|---|
 | [Streamlit entry point](../../prototype_app.py) and [component bridge](../../scene_editor/__init__.py) | Open the browser editor and route track requests to the Python backend. |
-| [Scene direction](../../scene_editor/frontend/scene-direction.js) and [mood model](../../mvp/mood.py) | Read explicit sound and mood requests. Use TF-IDF references to suggest tone and energy on the mood map. |
+| [Mood model](../../mvp/mood.py) | Compare the written scene with labeled examples using TF-IDF similarity to suggest tone and energy coordinates. The filmmaker can move the suggested point. |
 | [Editor backend](../../scene_editor/backend.py) and [audio client](../../mvp/audio.py) | Validate requests, track pending jobs, and associate a completed take with the settings used to request it. |
 | [Timeline editor](../../scene_editor/frontend/editor.js) and [media export](../../scene_editor/frontend/media-export.js) | Apply track edits and mix controls in the browser, synchronize playback with footage, and encode the output. |
 
@@ -71,7 +69,7 @@ Download the same local-demo mix as [WAV](exports/demo-mix.wav), [MP3](exports/d
 
 ## Known limitations
 
-- Scene and mood suggestions use the written description. The video stays in the browser for editing and playback. Review the suggested layers and prompt for nuanced requests.
+- Scene and mood suggestions use the written description. The prototype does not analyze video frames. Suggested tracks can miss a specific cue or include a sound the filmmaker explicitly excluded; review them before opening the workspace.
 - Local demo mode synthesizes category examples. Custom text-to-audio generation requires Stable Audio credentials and credits.
 - Audio-only mix exports can follow the requested soundtrack length while MP4 follows the footage length. Check both durations when preparing assets for another editor.
 
