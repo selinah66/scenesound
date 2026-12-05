@@ -1,0 +1,112 @@
+/* Comparison additions to SceneSound's main-app design system. */
+.stApp { color-scheme: light; }
+.comparison-header { margin-bottom: var(--space-2); }
+.comparison-hero { padding-bottom: var(--space-7); }
+.comparison-kicker {
+  margin: 0 0 var(--space-2);
+  color: var(--color-accent-ink);
+  font: var(--weight-medium) var(--text-label)/var(--leading-small) var(--font-mono);
+  letter-spacing: var(--tracking-label);
+}
+.comparison-hero .comparison-kicker { margin-top: var(--space-5); }
+.comparison-hero .wordmark-host { width: min(100%, 700px); }
+.comparison-hero .metal-wordmark {
+  color: var(--color-accent-ink);
+  background: var(--gradient-metal);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: .4px var(--color-accent-ink);
+}
+.comparison-intro {
+  margin: 0;
+  max-width: var(--measure-lead);
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+.st-key-comparison_shared,
+.st-key-comparison_A,
+.st-key-comparison_B,
+.st-key-comparison_choice {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--card-pad);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  margin-bottom: var(--space-5);
+}
+.st-key-comparison_A, .st-key-comparison_B { background: var(--color-bg); }
+.st-key-comparison_choice { border-top: 3px solid var(--color-accent); }
+.comparison-section { margin: var(--space-3) 0 var(--space-4); }
+.comparison-section h2 { margin: 0 0 var(--space-2); }
+.comparison-lead { margin: 0; color: var(--color-muted); font-size: var(--text-small); }
+.comparison-version-heading { display: flex; align-items: center; gap: var(--space-4); }
+.comparison-version-heading .comparison-kicker { margin-bottom: var(--space-1); }
+.comparison-version-heading h3 { margin: 0; padding: 0; }
+.comparison-version-badge {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--control-lg);
+  width: var(--control-lg);
+  height: var(--control-lg);
+  background: var(--color-ink);
+  border-radius: var(--radius-md);
+  color: var(--color-bg);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+}
+.st-key-comparison_B .comparison-version-badge { background: var(--color-accent-ink); }
+.comparison-style { margin: var(--space-4) 0 0; color: var(--color-muted); font-size: var(--text-small); }
+.stApp :is(.stButton,.stDownloadButton) button { transition: border-color var(--duration-1), box-shadow var(--duration-1); }
+.stApp :is(.stButton,.stDownloadButton) button:not(:disabled):hover {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-sm);
+}
+.stApp .stDownloadButton button[kind=primary] {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-bg);
+}
+.stApp :is(.st-key-comparison_A,.st-key-comparison_B) :is(.stButton,.stDownloadButton) button { width: 100%; }
+.stApp :is(.st-key-comparison_A,.st-key-comparison_B,.st-key-comparison_choice) video {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-md);
+  background: var(--color-ink);
+}
+.stApp textarea { border-radius: var(--radius-md); }
+.stApp [data-baseweb=select] > div { border-radius: var(--radius-md); }
+.comparison-footer-note { font-size: var(--text-caption); }
+@media (max-width: 860px) {
+  .stApp [data-testid=stHorizontalBlock]:has(> [data-testid=stColumn] .st-key-comparison_A) {
+    flex-direction: column;
+    gap: 0;
+  }
+  .stApp [data-testid=stColumn]:has(.st-key-comparison_A),
+  .stApp [data-testid=stColumn]:has(.st-key-comparison_B) { width: 100%; flex: 1 1 100%; }
+  .comparison-hero { padding-bottom: var(--space-5); }
+}
+@media (max-width: 480px) {
+  .comparison-hero .metal-wordmark { font-size: clamp(26px, 8vw, 40px); }
+  .comparison-kicker { font-size: 10px; }
+  .comparison-footer-note { display: block; }
+  .st-key-comparison_choice [data-testid=stHorizontalBlock] { flex-wrap: wrap; }
+  .st-key-comparison_choice [data-testid=stColumn] { min-width: min(100%, 220px); }
+}
+@media (forced-colors: active) {
+  .comparison-hero .metal-wordmark { background: none; -webkit-text-fill-color: CanvasText; -webkit-text-stroke: 0; }
+}
+
+/* A compact hero keeps the creative tools close to the first screen. */
+.comparison-hero { padding-top: var(--space-2); padding-bottom: var(--space-5); }
+.comparison-hero .wordmark-host { width: min(100%, 500px); }
+.comparison-hero .comparison-kicker { margin-top: var(--space-3); }
+.comparison-hero .tagline { max-width: 900px; font-size: clamp(21px, 3vw, 32px); }
+.comparison-hero .metal-wordmark { padding-block: var(--space-4); }
+.st-key-comparison_shared [data-testid=stExpander] { background: var(--color-bg); border-radius: var(--radius-md); }
+.st-key-comparison_choice .stDownloadButton button { min-width: min(100%, 270px); }
+@media (max-width:480px) {
+  .st-key-comparison_choice .stDownloadButton button { width:100%; }
+}
