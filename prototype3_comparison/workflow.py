@@ -5,8 +5,8 @@ import hashlib
 import time
 from pathlib import Path
 
-from mvp.audio import StableAudioError, fetch_audio_result, start_audio_generation
-from mvp.prompts import build_prompt
+from mvp_elements.audio import StableAudioError, fetch_audio_result, start_audio_generation
+from mvp_elements.prompts import build_prompt
 
 STYLES = {
     "Instrumental music": {
