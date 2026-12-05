@@ -4,6 +4,15 @@
 
 Prototype 1 gives filmmakers control over both the sounds they generate and how those sounds fit their footage. They can set the mood of a scene and give ambience, action effects, and music their own prompts, so they can keep the rain they like while asking for more urgent footsteps. In the editing workspace, they can audition takes against the picture, trim or fade each sound, and adjust its volume in the final mix.
 
+## Features
+
+- Video upload and scene-based track suggestions
+- Adjustable mood map and custom moods
+- Per-track prompts, intensity, and regeneration
+- Timeline trimming, fades, volume, mute, and solo
+- Saved takes, mood bins, and local project saves
+- WAV, MP3, and MP4 export
+
 ## User flow
 
 1. **Start a scene.** Upload a short MP4 and describe the setting, action, and intended feeling, or choose **Try the sample scene** for a key-free walkthrough.
