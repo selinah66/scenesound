@@ -60,7 +60,7 @@ Download the same local-demo mix as [WAV](prototypes/prototype-1/exports/demo-mi
 
 Lana used a trimmed excerpt from Annie’s short film as the visual reference for a 12-second Stable Audio score. An older woman angrily bags her clothes, then hesitates at the trash bin. The cut gave Lana a specific moment to score: as the woman pauses, the violin should fall away to a single cello note, leaving room for the remembered question, “What’s your wish?”
 
-[Listen to Lana’s exported orchestral score (MP3, 12 seconds)](prototypes/prototype-1/exports/lana-orchestral-score.mp3)
+[Open or download ExampleRun_Audio.mp3 (12 seconds)](https://raw.githubusercontent.com/selinah66/scenesound/prototype-1-annie-and-lana/prototypes/prototype-1/exports/ExampleRun_Audio.mp3)
 
 **Prompt used**
 
