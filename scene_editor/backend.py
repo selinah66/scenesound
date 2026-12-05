@@ -7,9 +7,28 @@ import base64
 import copy
 import re
 
+import requests
+
 from mvp.audio import StableAudioError, start_audio_generation, fetch_audio_result
 from mvp.layers import QUALITIES
 from mvp.mood import suggest_point
+
+
+def check_stability_key(api_key):
+    """Verify authentication with a read-only request. Discard the balance."""
+    try:
+        response = requests.get(
+            "https://api.stability.ai/v1/user/balance",
+            headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
+            timeout=(5, 10),
+            allow_redirects=False,
+        )
+    except requests.RequestException:
+        raise StableAudioError("Couldn’t reach Stability to check the key. Try again.") from None
+    if response.status_code in (401, 403):
+        raise StableAudioError("Stability rejected this key. Check the key in Generation setup.")
+    if response.status_code != 200:
+        raise StableAudioError(f"Stability couldn’t verify the key (HTTP {response.status_code}). Try again later.")
 
 
 def validate_request(value):

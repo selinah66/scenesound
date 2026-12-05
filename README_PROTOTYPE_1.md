@@ -54,14 +54,17 @@ You can also enter a session-only key in the app's **Generation setup**
 password field. It stays in the Python session and is never sent to the editor
 component, browser storage, Git, or logs.
 
-1. Upload an MP4 under 25 MB and describe the scene, or try the sample.
-2. Review the suggested sound layers and open the workspace.
-3. Choose **Stable Audio**, select a track, review its prompt, and press
-   **Generate Stable Audio take**. This submits one request and uses API credits.
-4. Press **Check status** to retrieve that same job. Checking does not submit
-   another generation. The previous take remains available while pending.
-5. Completed audio becomes a new **Stable Audio** take with the exact submitted
-   prompt, duration, mood, and intensity. Later edits cannot overwrite it.
+1. Use **Check API key** in Generation setup to verify authentication without
+   starting a generation. Upload an MP4 under 25 MB and describe the scene.
+2. With **Stable Audio** selected, click **Suggest audio layers** to generate
+   one preview for the requested layer. Choose **Suggestions only (no credits)**
+   or **Try the sample scene** to explore the prompts without using credits.
+3. Listen to the preview in Suggestions. Generate Foley or music from its
+   card if you want it. Each preview submits a separate request and uses
+   credits. **Check status** retrieves the same job if it is still pending.
+4. Open the workspace to edit included previews as **Stable Audio** takes.
+   Use **Generate Stable Audio take** in the workspace to create another take.
+   Completed takes keep the exact submitted prompt, duration, mood, and intensity.
 
 Demo takes are synthesized locally and clearly labeled. They do not respond to
 arbitrary prompt text. Changing to Stable Audio mode does not automatically
@@ -83,7 +86,7 @@ Offline tests cover the API contract and editor request/status/result path.
   A silent or unsupported source shows an unavailable source row.
 - Trim by dragging a timeline edge or entering in/out times. Add fades while
   keeping the original take intact. Clip placement stays at its source time.
-- Generations remain selectable in Saved takes. File takes in mood bins.
+- Generations remain selectable in Saved takes. Use **Move to mood bin** on any saved take to file it.
 - Double-click a mood bin or use its pencil button to rename it. All takes
   remain in the renamed bin; original generation snapshots remain unchanged.
 - Scene, mood, and intensity changes protect manual prompt edits. Review and

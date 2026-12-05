@@ -11,3 +11,68 @@
 .bin-item{display:flex;align-items:center;gap:3px;min-width:0}.bin-item .bin-button{flex:1;min-width:0}.rename-bin-button{flex-shrink:0;color:var(--muted);font-size:15px;padding:5px;min-height:30px;min-width:25px;border-radius:4px}.rename-bin-button:hover{color:var(--accent);background:var(--raised)}#generation-error{font-size:10px;line-height:1.6;margin:0 0 10px}@media(max-width:700px){.bin-item .bin-button{width:auto}.rename-bin-button{min-height:36px;min-width:29px}}
 
 .bin-name-label{min-width:0;overflow-wrap:anywhere}.bin-count{flex-shrink:0}
+
+#suggest-source {
+  width: 100%;
+  margin: 6px 0;
+}
+#suggestion-status:not(:empty) {
+  margin-top: 14px;
+}
+.suggestion-card .suggestion-preview {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  align-content: start;
+}
+.suggestion-card .suggestion-preview p {
+  min-height: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.suggestion-card audio {
+  width: 100%;
+  min-width: 0;
+}
+.suggestion-card details {
+  color: var(--muted);
+  font-size: 12px;
+}
+.suggestion-card details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.5;
+}
+.suggestion-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.suggestion-card h2 {
+  margin-top: 0;
+}
+.suggestion-card h3 {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  margin: 8px 0;
+}
+.suggestion-card > label {
+  margin-top: 14px;
+}
+.asset-bin-control {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.asset-bin-control select {
+  min-width: 0;
+  width: 100%;
+  padding: 5px;
+  font-size: 11px;
+}

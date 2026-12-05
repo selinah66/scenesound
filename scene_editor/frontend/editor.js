@@ -13,6 +13,7 @@
   state.original={...originalDefaults(),...state.original};
   state.binAliases=state.binAliases||{};
   let stage='upload', videoURL, file, intakeSample=state.sample, intakeDuration=state.mediaDuration, draftReview, suggestions=[], noticeTimer, saveTimer, uid=0;
+  let suggestionDraft, openingProject=false, preferredPreviewSource='demo';
   let audio,master,playing=false,mode='mix',head=0,playStart=0,playOrigin=0,playEnd=0,frame,playTicket=0;
   let originalBuffer=null, originalMono=null, originalVersion=0, exportController=null;
   let serverConfig={connected:false,configured:false},renamingBin=null,moodRevision=0;
@@ -23,7 +24,9 @@
   const audible=t=>!t.mute&&(!playableTracks().some(t=>t.solo)||t.solo);
   const active=t=>assetById(t?.activeTake), editFor=a=>state.edits[a.id]||(state.edits[a.id]={start:0,end:a.duration,fadeIn:0,fadeOut:0});
   const unique=prefix=>prefix+'-'+Date.now().toString(36)+'-'+(++uid);
-  const mood=()=>state.tone===0&&state.energy===0?'Neutral':state.energy>0?(state.tone<0?'Tense':'Exhilarating'):(state.tone<0?'Uneasy':'Peaceful');
+  const moodName=(tone,energy)=>tone===0&&energy===0?'Neutral':energy>0?(tone<0?'Tense':'Exhilarating'):(tone<0?'Uneasy':'Peaceful');
+  const labelForMood=direction=>direction.moodLabel || moodName(direction.tone,direction.energy);
+  const mood=()=>labelForMood(state);
   const signed=x=>x<0?'−'+Math.abs(x):'+'+x;
   const clock=x=>String(Math.floor(x/60)).padStart(2,'0')+':'+(x%60).toFixed(1).padStart(4,'0');
   const total=()=>Math.max(1,state.mediaDuration||0,originalBuffer?.duration||0,state.duration,...state.tracks.map(t=>active(t)?.duration||0));
@@ -37,18 +40,83 @@
   }
   function openDialog(id){const element=$(id);if(element.showModal)element.showModal();else element.setAttribute('open','');positionDialog(element);}
   function closeDialog(id){if($(id).close)$(id).close();else $(id).removeAttribute('open');}
-  function context(t){return JSON.stringify([state.scene,state.duration,state.tone,state.energy,state.customMood,t.name,t.notes,t.level]);}
-  function buildPrompt(t){return [`Create only an isolated ${t.category.toLowerCase()} layer: ${t.name}.`,t.notes,`Performance: ${QUALITIES[t.category][t.level]}.`,`Scene: ${state.scene}`,`Mood: ${mood()}. ${state.customMood}`,`Target duration: ${state.duration} seconds.`,'Exclude unrelated sound layers, dialogue, and vocals unless specifically requested.'].filter(Boolean).join('\n');}
+  function context(t){return JSON.stringify([state.scene,state.duration,state.tone,state.energy,state.customMood,t.name,t.notes,t.level,...(state.moodLabel?[state.moodLabel]:[])]);}
+  function buildPrompt(t, direction=state){
+    return [
+      `Create only an isolated ${t.category.toLowerCase()} layer: ${t.name}.`,
+      t.notes,
+      `Performance: ${QUALITIES[t.category][t.level]}.`,
+      `Scene: ${direction.scene}`,
+      `Mood: ${labelForMood(direction)}. ${direction.customMood}`.trim(),
+      `Target duration: ${direction.duration} seconds.`,
+      'Exclude unrelated sound layers, dialogue, and vocals unless specifically requested.',
+    ].filter(Boolean).join('\n');
+  }
   function snapshot(t){return {prompt:t.prompt,scene:state.scene,duration:state.duration,tone:state.tone,energy:state.energy,mood:mood(),customMood:state.customMood,level:t.level,notes:t.notes,name:t.name,category:t.category};}
-  function suggestionFor(text){
-    const s=text.toLowerCase();
-    const amb=/forest|bird|woods|tree/.test(s)?['Forest air','Soft leaves and open-air ambience, behind the action.']:/ocean|beach|wave|sea\b/.test(s)?['Shoreline','A continuous bed of soft surf and sea air.']:/rain|wet|storm/.test(s)?['Rain','Steady rain on concrete, behind the action.']:/city|street|traffic/.test(s)?['Distant city','A soft bed of distant traffic and city air.']:['Scene ambience','An environmental bed that supports the described setting.'];
-    const act=/walk|step|run|running|alley/.test(s)?['Footsteps','Shoes meeting the ground, close to the camera.']:/door/.test(s)?['Door movement','One focused door movement with a subtle latch.']:/car|driv/.test(s)?['Vehicle movement','A focused passing vehicle sound, without music.']:['Action detail','One focused action sound from the written scene.'];
-    return [{name:amb[0],notes:amb[1],category:'Ambience',level:1,checked:true},{name:act[0],notes:act[1],category:'Action & Foley',level:1,checked:true},{name:'Quiet pulse',notes:'A restrained instrumental texture that leaves room for the scene.',category:'Music',level:0,checked:true}];
+  function suggestionsFor(direction){
+    const {scene,duration,tone,energy,customMood}=direction;
+    const {requested,excluded}=window.SceneSoundDirection.layerIntent(scene);
+    const moodLabel=labelForMood(direction);
+    const ambience = [
+      [/\bcloset\b.*\b(?:outdoors?|outside)\b/is, 'Closet to outdoors', 'Follow the change from the enclosed closet to the outdoor setting.'],
+      [/\b(?:rain(?:y|ing)?|storms?|thunder)\b/i, 'Rain ambience', 'Match the rain and surface described in the scene.'],
+      [/\b(?:forest|woods|trees?|birds?)\b/i, 'Woodland ambience', 'Use the outdoor details in the description for a continuous background.'],
+      [/\b(?:beach|ocean|waves?|sea|shore)\b/i, 'Shoreline ambience', 'Match the water and wind in the scene.'],
+      [/\b(?:city|streets?|traffic|alley)\b/i, 'Street ambience', 'Use the location and activity in the description for the background.'],
+      [/\b(?:cafe|café|restaurant|kitchen|room)\b/i, 'Indoor ambience', 'Match the size, activity, and acoustics of the setting.'],
+    ].find(([pattern])=>pattern.test(scene));
+    const action = [
+      [/\b(?:stomp\w*|footsteps?)\b.*\b(?:trash bag|bin)\b/is, 'Stomping and bag rustle', 'Follow the footsteps, door, and bag handling described in the scene.'],
+      [/\b(?:footsteps?|walk(?:s|ing)?|runs?|running|steps?)\b/i, 'Footsteps', 'Match the pace, surface, and distance in the description.'],
+      [/\bdoors?\b/i, 'Door movement', 'Play the described door action, with the timing and distance it calls for.'],
+      [/\b(?:cars?|trains?|buses?|driv(?:e|es|ing))\b/i, 'Vehicle movement', 'Focus on the movement of the vehicle in the description.'],
+      [/\b(?:pour(?:s|ing)?|cups?|glasses?)\b/i, 'Pouring and handling', 'Focus on the liquid and objects described in the scene.'],
+    ].find(([pattern])=>pattern.test(scene));
+    const instruments=['violin','viola','cello','piano','guitar','flute','synthesizer'].filter(instrument=>new RegExp(`\\b${instrument}\\b`,'i').test(scene));
+    const musicName=instruments.length
+      ? `${moodLabel==='Neutral'?'Instrumental':moodLabel} score · ${instruments.join(', ')}`
+      : moodLabel==='Neutral'?'Instrumental score':moodLabel+' score';
+    const musicNotes=requested.includes('Music')
+      ? 'Follow the requested instrumentation, emotional progression, timing, and exclusions.'
+      : 'Shape an instrumental score to the pacing and feeling described for the scene.';
+    const layers = [
+      {name:ambience?.[1] || 'Background sound', notes:ambience?.[2] || 'Build a continuous background from the setting and audible details in the description.', category:'Ambience', level:1},
+      {name:action?.[1] || 'Foreground sound', notes:action?.[2] || 'Focus on the most audible action described in the scene.', category:'Action & Foley', level:1},
+      {name:musicName, notes:musicNotes, category:'Music', level:energy>0?1:0},
+    ];
+    return layers.map(layer=>({
+      id:unique('suggestion'),
+      ...layer,
+      checked:!excluded.includes(layer.category) && (!requested.length || requested.includes(layer.category)),
+      recommended:layer.category===requested[0],
+      excluded:excluded.includes(layer.category),
+      request:{...layer,scene,duration,tone,energy,customMood,mood:moodLabel,prompt:buildPrompt(layer,direction)},
+    }));
   }
   function suggestMood(text){return serverMoods.get(text)||(/chase|urgent|run|panic/.test(text.toLowerCase())?[-76,70]:/calm|peaceful|gentle|sunny/.test(text.toLowerCase())?[65,-60]:/joy|happy|celebrat/.test(text.toLowerCase())?[70,65]:/night|rain|dark|uneasy/.test(text.toLowerCase())?[-65,-32]:[0,0]);}
+  function sceneMood(scene){
+    const stated=window.SceneSoundDirection.statedMood(scene);
+    const [tone,energy]=stated?.point || suggestMood(scene);
+    return {tone,energy,moodLabel:stated?.label || ''};
+  }
   function requestMood(scene){if(serverConfig.connected)window.SceneSoundBridge.send('mood',{scene,revision:moodRevision});}
-  function binForMood(label){const name=state.binAliases[label]||label;return state.bins.includes(name)?name:state.binAliases.Other||state.bins[0];}
+  function binForMood(label){
+    const category={Peaceful:'Calm',Uneasy:'Tense'}[label] || label;
+    const name=state.binAliases[category] || category;
+    return state.bins.includes(name)?name:state.binAliases.Other || state.bins[0];
+  }
+  function binOptions(selectedBin){
+    return state.bins.map(bin=>`<option value="${esc(bin)}" ${bin===selectedBin?'selected':''}>${esc(bin)}</option>`).join('');
+  }
+  function moveTakeToBin(take,bin){
+    if(!take || !state.bins.includes(bin) || take.bin===bin)return;
+    if(state.bin===take.bin)state.bin=bin;
+    take.bin=bin;
+    renderLibrary();
+    renderTakes();
+    persist();
+    notice(`Moved ${take.name} to ${bin}.`);
+  }
   function openRenameBin(name){if(name==='all'||!state.bins.includes(name))return;renamingBin=name;$('rename-bin-name').value=name;$('rename-bin-error').hidden=true;openDialog('rename-bin-dialog');$('rename-bin-name').focus();$('rename-bin-name').select();}
   function renameBin(oldName,newName){
     const name=newName.trim();if(!name||name.length>32||name.toLowerCase()==='all'||state.bins.some(b=>b!==oldName&&b.toLowerCase()===name.toLowerCase()))throw new Error('Choose a unique bin name of 1–32 characters.');
@@ -59,13 +127,16 @@
     return name;
   }
   function showStage(next){
+    if(openingProject)return;
     if(next==='suggestions'&&!suggestions.length)return;
     if(next==='editor'&&!state.hasProject)return;
+    if(next!=='suggestions')$('suggestion-cards').querySelectorAll('audio').forEach(player=>player.pause());
     stopPlayback(false);if(next!=='upload'&&!$('intake-video').paused)$('intake-video').pause();stage=next;
     for(const name of ['upload','suggestions','editor'])$(name+'-screen').hidden=name!==next;
     const order=['upload','suggestions','editor'];
     document.querySelectorAll('[data-stage]').forEach(b=>{b.classList.toggle('active',b.dataset.stage===next);b.classList.toggle('complete',order.indexOf(b.dataset.stage)<order.indexOf(next));b.disabled=b.dataset.stage==='suggestions'?!suggestions.length:b.dataset.stage==='editor'?!state.hasProject:false;});
     if(next==='editor')renderEditor();
+    if(next==='suggestions')renderSuggestions();
     window.scrollTo({top:0,behavior:'instant'});
   }
   function renderIntake(){
@@ -92,36 +163,199 @@
     renderIntake();if(stage==='editor')renderEditor();
     notice(originalBuffer?'Footage and original audio loaded. Original audio starts enabled.':'Footage loaded. No usable original audio was detected in this MP4.');
   }
-  function prepareSuggestions(){
+  const pendingSuggestion=()=>suggestions.find(layer=>layer.busy || layer.job);
+
+  function renderPreviewSource(){
+    const source=$('suggest-source');
+    const live=serverConfig.connected && serverConfig.configured;
+    source.options[1].disabled=!live;
+    source.value=live?preferredPreviewSource:'demo';
+    $('suggest-source-note').textContent=source.value==='stable'
+      ? 'Suggest audio layers generates one preview for the requested sound type and uses API credits.'
+      : live?'Review the suggestions without spending credits.':'Review suggestions for free. Add a key in Generation setup to generate audio.';
+  }
+
+  function prepareSuggestions(useStable){
     const scene=$('intake-description').value.trim();
-    if((!videoURL&&!intakeSample)||!scene){$('intake-error').textContent=!scene?'Add a short description of the scene.':'Upload a video first, or try the sample scene.';$('intake-error').hidden=false;return;}
-    $('intake-error').hidden=true;suggestions=suggestionFor(scene);requestMood(scene);
-    $('suggested-description').textContent=scene;$('suggested-file').textContent=videoURL?file.name:'Sample storyboard';$('suggested-duration').textContent=$('intake-duration').value+'s requested';
-    const [tone,energy]=suggestMood(scene);$('suggested-mood').textContent=`Suggested mood: ${energy>0?(tone<0?'Tense':'Exhilarating'):(tone<0?'Uneasy':tone>0?'Peaceful':'Neutral')}`;
-    renderSuggestions();showStage('suggestions');
+    if ((!videoURL&&!intakeSample) || !scene) {
+      $('intake-error').textContent=scene?'Upload a video first, or try the sample scene.':'Add a short description of the scene.';
+      $('intake-error').hidden=false;
+      return;
+    }
+    $('intake-error').hidden=true;
+    const duration=Number($('intake-duration').value);
+    const media=videoURL || intakeSample;
+    const sameDraft=suggestionDraft?.scene===scene && suggestionDraft.duration===duration && suggestionDraft.media===media;
+    if (!sameDraft && pendingSuggestion()) {
+      showStage('suggestions');
+      notice('Finish or dismiss the current preview before starting a different scene.');
+      return;
+    }
+    if (!sameDraft) {
+      for (const layer of suggestions) if (layer.preview) URL.revokeObjectURL(layer.preview.url);
+      suggestionDraft={scene,duration,...sceneMood(scene),customMood:'',media};
+      suggestions=suggestionsFor(suggestionDraft);
+      // The footage stays in the browser. Only the prompt and duration go to Stable Audio.
+      requestMood(scene);
+      $('suggested-description').textContent=scene;
+      $('suggested-file').textContent=videoURL?file.name:'Sample storyboard';
+      $('suggested-duration').textContent=duration+'s requested';
+      $('suggested-mood').textContent='Suggested mood: '+labelForMood(suggestionDraft);
+      buildSuggestionCards();
+    }
+    suggestionDraft.mode=useStable?'stable':'demo';
+    renderSuggestions();
+    showStage('suggestions');
+    const first=suggestions.find(layer=>layer.checked && layer.recommended) || suggestions.find(layer=>layer.checked);
+    if (useStable && first && !first.preview && !first.error && !first.job) generateSuggestion(first);
   }
+
+  function buildSuggestionCards(){
+    $('suggestion-cards').innerHTML=suggestions.map(layer=>`
+      <article class="suggestion-card" id="${layer.id}">
+        <h2>${esc(layer.category)}</h2>
+        <h3>${esc(layer.name)}</h3>
+        <p>${esc(layer.notes)}</p>
+        ${layer.recommended?'<span class="suggestion-type">Requested in your description</span>':''}
+        <label><input type="checkbox" data-suggestion="${layer.id}" ${layer.checked?'checked':''}> Include layer<span class="sr-only">: ${esc(layer.category)}</span></label>
+        <div class="suggestion-preview">
+          <details><summary>View audio prompt</summary><pre>${esc(layer.request.prompt)}</pre></details>
+          <p class="help" data-preview-status role="status"></p>
+          <p class="form-error" data-preview-error role="alert" hidden></p>
+          <audio controls preload="metadata" aria-label="${esc(layer.name)} preview" hidden></audio>
+          <div class="suggestion-preview-actions">
+            <button class="button compact" data-preview-action="generate">Generate with Stable Audio</button>
+            <button class="button compact" data-preview-action="check" hidden>Check status</button>
+            <button class="text-button" data-preview-action="forget" hidden>Dismiss preview</button>
+          </div>
+        </div>
+      </article>`).join('');
+  }
+
   function renderSuggestions(){
-    $('suggestion-cards').innerHTML=suggestions.map((s,i)=>`<article class="suggestion-card ${s.checked?'selected':''}"><label><input type="checkbox" data-suggestion="${i}" ${s.checked?'checked':''}> Include layer</label><h2>${esc(s.name)}</h2><p>${esc(s.notes)}</p><span class="suggestion-type">${esc(s.category)} · ${['Subtle','Moderate','Intense'][s.level]}</span><div class="suggestion-wave" aria-hidden="true">${Array.from({length:42},(_,n)=>`<i style="height:${10+((n*13+i*7)%31)*2}%"></i>`).join('')}</div></article>`).join('');
-    const n=suggestions.filter(s=>s.checked).length;$('selected-layer-count').textContent=n+' layer'+(n===1?'':'s')+' selected';$('open-editor').disabled=!n;
+    const pending=pendingSuggestion();
+    const live=serverConfig.connected && serverConfig.configured;
+    $('suggestion-status').textContent=suggestionDraft.mode==='demo'
+      ? 'Suggestions only. Previewing these prompts uses no API credits.'
+      : 'Each generated layer uses credits. Check status retrieves your existing request.';
+    for (const layer of suggestions) {
+      const card=$(layer.id);
+      card.classList.toggle('selected',layer.checked);
+      const player=card.querySelector('audio');
+      player.hidden=!layer.preview;
+      if (layer.preview && player.getAttribute('src')!==layer.preview.url) player.src=layer.preview.url;
+      const generate=card.querySelector('[data-preview-action="generate"]');
+      generate.hidden=Boolean(layer.job || layer.preview);
+      generate.disabled=!live || !layer.checked || Boolean(pending) || openingProject;
+      for (const action of ['check','forget']) {
+        const button=card.querySelector(`[data-preview-action="${action}"]`);
+        button.hidden=!layer.job;
+        button.disabled=Boolean(layer.busy) || (action==='check' && !live);
+      }
+      const status=layer.busy || (layer.preview?'Stable Audio preview ready.':layer.job?'Stable Audio accepted the request. Waiting for audio…':layer.checked?'Prompt ready':layer.excluded?'Excluded by your description':'Optional layer');
+      card.querySelector('[data-preview-status]').textContent=status;
+      const error=card.querySelector('[data-preview-error]');
+      error.textContent=layer.error || '';
+      error.hidden=!layer.error;
+    }
+    const count=suggestions.filter(layer=>layer.checked).length;
+    $('selected-layer-count').textContent=count+' layer'+(count===1?'':'s')+' selected';
+    $('open-editor').disabled=!count || Boolean(pending) || openingProject;
   }
-  function startProject(){
-    stopPlayback(true);const scene=$('intake-description').value.trim(),duration=Number($('intake-duration').value),generationMode=state.mode;
+
+  function generateSuggestion(layer){
+    if (!serverConfig.configured || !layer.checked || pendingSuggestion() || layer.preview || openingProject) return;
+    delete layer.error;
+    layer.busy='Sending the scene prompt to Stable Audio…';
+    layer.autoChecks=5;
+    window.SceneSoundBridge.send('generate',{track_id:layer.id,request:layer.request});
+    renderSuggestions();
+  }
+
+  function checkSuggestion(layer){
+    if (!layer.job || layer.busy || !serverConfig.configured) return;
+    clearTimeout(layer.timer);
+    delete layer.error;
+    layer.busy='Checking Stable Audio status…';
+    window.SceneSoundBridge.send('check',{track_id:layer.id,...layer.job});
+    renderSuggestions();
+  }
+
+  async function handleSuggestionResponse(layer,response){
+    delete layer.busy;
+    if (response.status==='pending') {
+      layer.job={generation_id:response.generation_id,request:response.request};
+      if (layer.autoChecks>0) {
+        layer.timer=setTimeout(()=>{
+          if (stage!=='suggestions') return;
+          layer.autoChecks--;
+          checkSuggestion(layer);
+        },6000);
+      }
+    } else if (response.status==='audio') {
+      layer.busy='Preparing audio playback…';
+      renderSuggestions();
+      try {
+        const decoded=await decodeProviderAudio(response);
+        layer.preview={response,decoded,url:URL.createObjectURL(decoded.blob)};
+        delete layer.job;
+      } catch (_) {
+        layer.error='This audio could not be decoded. Check status to retrieve the same result again.';
+      }
+      delete layer.busy;
+    } else if (response.status==='error') {
+      layer.error=response.message;
+    } else if (response.status==='forgotten') {
+      delete layer.job;
+      delete layer.error;
+    }
+    renderSuggestions();
+  }
+  async function startProject(){
+    if (openingProject || pendingSuggestion()) return;
+    if (suggestionDraft.media!==(videoURL || intakeSample)) {
+      showStage('upload');
+      notice('Suggest audio layers again for the attached footage.');
+      return;
+    }
+    openingProject=true;
+    renderSuggestions();
+    stopPlayback(true);
+    $('suggestion-cards').querySelectorAll('audio').forEach(player=>player.pause());
+    const {scene,duration,tone,energy,moodLabel}=suggestionDraft;
+    const picked=suggestions.filter(layer=>layer.checked);
     state={...defaults(),hasProject:true,scene,duration,sample:intakeSample,fileName:videoURL?file.name:'Sample storyboard',mediaDuration:videoURL?intakeDuration:12};
     state.original=originalDefaults();state.originalFileId=file?file.name+':'+file.size+':'+file.lastModified:null;
-    state.binAliases={};state.mode=generationMode;
-    [state.tone,state.energy]=suggestMood(scene);
-    for(const [index,s] of suggestions.filter(s=>s.checked).entries()){
+    state.binAliases={};
+    state.mode=picked.some(layer=>layer.preview)?'stable':suggestionDraft.mode;
+    [state.tone,state.energy]=[tone,energy];
+    state.moodLabel=moodLabel;
+    let firstGeneratedTrack, allAudioStored=true;
+    for(const [index,s] of picked.entries()){
       const t={id:unique('track'),name:s.name,category:s.category,notes:s.notes,level:s.level,volume:s.category==='Music'?35:s.category==='Ambience'?50:80,mute:false,solo:false};t.prompt=buildPrompt(t);t.signature=context(t);t.manual=false;
       state.tracks.push(t);
+      if (s.preview) {
+        const {response,decoded}=s.preview;
+        t.prompt=response.request.prompt;
+        const {stored}=await storeProviderTake(t,response,decoded);
+        allAudioStored=allAudioStored && stored;
+        firstGeneratedTrack ??= t;
+        continue;
+      }
       for(let n=0;n<3;n++){
         const variant={...t,level:n};const snap={...snapshot(variant),prompt:buildPrompt(variant)};
-        const a={id:unique('take'),trackId:t.id,category:t.category,trackName:t.name,name:t.name+' · '+['soft','balanced','driven'][n],take:n+1,duration,level:n,seed:459+index*127+n*31,bin:t.category==='Music'?'Melancholic':n===0?'Calm':n===2?'Other':'Tense',snapshot:snap,source:'Synthetic demo'};
+        const a={id:unique('take'),trackId:t.id,category:t.category,trackName:t.name,name:t.name+' · '+['soft','balanced','driven'][n],take:n+1,duration,level:n,seed:459+index*127+n*31,bin:binForMood(snap.mood),snapshot:snap,source:'Synthetic demo'};
         state.assets.push(a);if(n===(t.category==='Music'?0:1))t.activeTake=a.id;
       }
     }
-    state.selected=state.tracks[Math.min(1,state.tracks.length-1)].id;state.browsed=selected().activeTake;
-    if(duration>8)state.edits[selected().activeTake]={start:1.4,end:round(duration-1.3),fadeIn:.2,fadeOut:.4};
+    state.selected=(firstGeneratedTrack || state.tracks[Math.min(1,state.tracks.length-1)]).id;
+    state.browsed=selected().activeTake;
+    if(firstGeneratedTrack) state.inspector='takes';
+    else if(duration>8)state.edits[selected().activeTake]={start:1.4,end:round(duration-1.3),fadeIn:.2,fadeOut:.4};
+    openingProject=false;
+    renderSuggestions();
     persist();showStage('editor');
+    if (!allAudioStored) notice('Browser storage could not save all audio. Export your mix before closing this page.');
   }
 
   function sourceSamples(a){
@@ -170,7 +404,18 @@
     $('request-filter').innerHTML='<option value="all">All requests</option>'+requests.map(s=>`<option value="${esc(s)}" ${state.request===s?'selected':''}>${esc(s.length>42?s.slice(0,39)+'…':s)}</option>`).join('');
     const assets=state.assets.filter(a=>(state.bin==='all'||a.bin===state.bin)&&(state.request==='all'||a.snapshot.scene===state.request));
     $('asset-count').textContent=assets.length;
-    $('asset-list').innerHTML=assets.map(a=>{const used=trackById(a.trackId)?.activeTake===a.id;return `<article class="asset-card ${state.browsed===a.id?'browsed':''}"><div class="asset-card-top"><button data-browse="${esc(a.id)}">${esc(a.name)}</button></div><small>Take ${String(a.take).padStart(2,'0')} · ${a.duration.toFixed(1)}s · ${esc(a.bin)} · ${a.source==='Stable Audio'?'Stable Audio':'Demo'}</small><div class="asset-wave">${wave(a,editFor(a),true)}</div><button class="text-button" data-use="${esc(a.id)}" ${used?'disabled':''}>${used?'✓ In mix':'Use in mix →'}</button></article>`;}).join('')||'<p class="empty-library">No takes here yet. Choose a different bin, or file an active take in this mood.</p>';
+    $('asset-list').innerHTML=assets.map(a=>{
+      const used=trackById(a.trackId)?.activeTake===a.id;
+      return `<article class="asset-card ${state.browsed===a.id?'browsed':''}">
+        <div class="asset-card-top"><button data-browse="${esc(a.id)}">${esc(a.name)}</button></div>
+        <small>Take ${String(a.take).padStart(2,'0')} · ${a.duration.toFixed(1)}s · ${esc(a.bin)} · ${a.source==='Stable Audio'?'Stable Audio':'Demo'}</small>
+        <div class="asset-wave">${wave(a,editFor(a),true)}</div>
+        <button class="text-button" data-use="${esc(a.id)}" ${used?'disabled':''}>${used?'✓ In mix':'Use in mix →'}</button>
+        <label class="asset-bin-control">Move to mood bin<span class="sr-only">: ${esc(a.name)}</span>
+          <select data-file-take="${esc(a.id)}">${binOptions(a.bin)}</select>
+        </label>
+      </article>`;
+    }).join('')||'<p class="empty-library">No takes here yet. Choose All moods to find a take to move.</p>';
     $('library-panel').hidden=state.leftTab!=='library';$('scene-panel').hidden=state.leftTab!=='scene';
     $('library-tab').classList.toggle('active',state.leftTab==='library');$('scene-tab').classList.toggle('active',state.leftTab==='scene');$('library-tab').setAttribute('aria-pressed',state.leftTab==='library');$('scene-tab').setAttribute('aria-pressed',state.leftTab==='scene');
   }
@@ -205,7 +450,7 @@
   }
   function renderTakes(){
     const t=selected();if(!t)return;const assets=state.assets.filter(a=>a.trackId===t.id).sort((a,b)=>b.take-a.take);
-    $('takes-count').textContent=assets.length;$('move-bin').innerHTML=state.bins.map(b=>`<option ${active(t).bin===b?'selected':''}>${esc(b)}</option>`).join('');
+    $('takes-count').textContent=assets.length;$('move-bin').innerHTML=binOptions(active(t)?.bin);
     $('take-history').innerHTML=assets.map(a=>`<article class="take-card ${a.id===t.activeTake?'active':''} ${state.browsed===a.id?'browsed':''}"><h3>Take ${String(a.take).padStart(2,'0')} · ${esc(a.name)}</h3><p>${esc(a.bin)} · ${a.duration.toFixed(1)}s original · ${esc(a.source)}</p><details><summary>Original request & prompt</summary><pre>${esc(a.snapshot.prompt)}\n\n${esc(a.snapshot.scene)}\nMood: ${esc(a.snapshot.mood)} · Intensity: ${a.snapshot.level}</pre></details><button class="button ${a.id!==t.activeTake?'primary':''}" data-use="${esc(a.id)}" ${a.id===t.activeTake?'disabled':''}>${a.id===t.activeTake?'Using in mix':'Use in mix'}</button></article>`).join('');
   }
   function renderInspector(){
@@ -239,23 +484,53 @@
     state.assets.push(a);t.activeTake=a.id;state.selected=t.id;state.browsed=a.id;state.inspector='takes';delete t.job;renderEditor();persist();notice('New demo take saved. Earlier takes, prompts, and clip edits are still available.');
   }
   function regenerate(){const t=selected();if(!t||t.job)return;const request=snapshot(t);if(!request.prompt.trim()){notice('Write a generation prompt first.');return;}delete t.lastError;if(state.mode==='stable'){if(!serverConfig.connected||!serverConfig.configured){notice('Configure a Stability API key in Generation setup first.');return;}t.job={request:clone(request),status:'submitting'};window.SceneSoundBridge.send('generate',{track_id:t.id,request});renderInspector();persist();}else finishTake(t,request);}
-  async function finishProviderTake(t,response){
-    const bytes=Uint8Array.from(atob(response.data),c=>c.charCodeAt(0)),binaryKey=crypto.randomUUID(),request=response.request;
-    const buffer=await window.SceneSoundMedia.decodeOriginal(new Blob([bytes],{type:response.mime}));
+  async function decodeProviderAudio(response){
+    const bytes=Uint8Array.from(atob(response.data),c=>c.charCodeAt(0));
+    const blob=new Blob([bytes],{type:response.mime});
+    const buffer=await window.SceneSoundMedia.decodeOriginal(blob);
+    return {bytes,blob,buffer};
+  }
+  async function storeProviderTake(t,response,{bytes,buffer}){
+    const binaryKey=crypto.randomUUID(),request=response.request;
     let stored=true;try{await window.SceneSoundAudioStore.save(binaryKey,bytes.buffer);}catch(_){stored=false;}
     const n=Math.max(0,...state.assets.filter(a=>a.trackId===t.id).map(a=>a.take))+1;
     const a={id:unique('take'),trackId:t.id,category:request.category,trackName:request.name,name:request.name+' · take '+n,take:n,duration:buffer.duration,level:request.level,bin:binForMood(request.mood),snapshot:clone(request),source:'Stable Audio',binaryKey,generationId:response.generation_id,mime:response.mime};
-    stopPlayback(false);providerBuffers.set(a.id,buffer);state.assets.push(a);t.activeTake=a.id;state.selected=t.id;state.browsed=a.id;state.inspector='takes';delete t.job;delete t.lastError;renderEditor();persist();
+    providerBuffers.set(a.id,buffer);
+    state.assets.push(a);
+    t.activeTake=a.id;
+    return {asset:a,stored};
+  }
+  async function finishProviderTake(t,response){
+    const {asset,stored}=await storeProviderTake(t,response,await decodeProviderAudio(response));
+    stopPlayback(false);state.selected=t.id;state.browsed=asset.id;state.inspector='takes';delete t.job;delete t.lastError;renderEditor();persist();
     notice(stored?'New Stable Audio take saved. Previous takes and prompts are preserved.':'Audio is ready, but browser storage is full. Export this take before closing the page.');
   }
   async function hydrateAudio(){
     await Promise.all(state.assets.filter(a=>a.binaryKey&&!providerBuffers.has(a.id)).map(async a=>{try{const bytes=await window.SceneSoundAudioStore.load(a.binaryKey);if(bytes){const buffer=await window.SceneSoundMedia.decodeOriginal(new Blob([bytes],{type:a.mime||'audio/mpeg'}));providerBuffers.set(a.id,buffer);for(const key of peakCache.keys())if(key.startsWith(a.id+'-'))peakCache.delete(key);}}catch(_){}}));
     if(stage==='editor')renderEditor();
   }
-  window.addEventListener('scenesound:config',event=>{serverConfig=event.detail;if(!state.hasProject)state.mode=serverConfig.configured?'stable':'demo';if(stage==='editor')renderInspector();});
+  window.addEventListener('scenesound:config',event=>{
+    serverConfig=event.detail;
+    renderPreviewSource();
+    if(stage==='suggestions')renderSuggestions();
+    if(stage==='editor')renderInspector();
+  });
   window.addEventListener('scenesound:response',async event=>{
     const response=event.detail;
-    if(response.status==='mood'){serverMoods.set(response.scene,response.point);if(response.revision===moodRevision&&(state.scene===response.scene||!state.hasProject&&$('intake-description').value.trim()===response.scene)){[state.tone,state.energy]=response.point;if(stage==='editor'){renderMood();directionChanged();}}return;}
+    if(response.status==='mood'){
+      serverMoods.set(response.scene,response.point);
+      if(stage==='editor' && response.revision===moodRevision && state.scene===response.scene){
+        Object.assign(state,sceneMood(state.scene));
+        renderMood();
+        directionChanged();
+      }
+      return;
+    }
+    const suggestion=suggestions.find(layer=>layer.id===response.track_id);
+    if (suggestion) {
+      await handleSuggestionResponse(suggestion,response);
+      return;
+    }
     const t=trackById(response.track_id);if(!t)return;
     if(response.status==='error'){if(response.action==='generate')delete t.job;else if(t.job)t.job.status='pending';t.lastError=response.message;renderInspector();persist();return;}
     if(response.status==='forgotten'){delete t.job;renderInspector();persist();notice('Pending job forgotten. This does not cancel generation at Stability.');return;}
@@ -356,17 +631,56 @@
   $('video-upload').addEventListener('change',e=>{loadVideo(e.target.files[0]);e.target.value='';});
   const zone=$('drop-zone');zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('dragging');});zone.addEventListener('dragleave',()=>zone.classList.remove('dragging'));zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('dragging');loadVideo(e.dataTransfer.files[0]);});
   $('intake-duration').addEventListener('input',e=>$('intake-duration-value').textContent=e.target.value+' seconds');
-  $('sample-scene').addEventListener('click',()=>{stopPlayback(false);originalBuffer=null;originalMono=null;originalVersion++;if(videoURL){URL.revokeObjectURL(videoURL);videoURL=null;file=null;}intakeSample=true;intakeDuration=12;$('intake-description').value=SAMPLE;$('intake-duration').value=12;$('intake-duration-value').textContent='12 seconds';renderIntake();prepareSuggestions();});
-  $('suggest-audio').addEventListener('click',prepareSuggestions);$('revise-scene').addEventListener('click',()=>showStage('upload'));
-  $('suggestion-cards').addEventListener('change',e=>{if(e.target.matches('[data-suggestion]')){suggestions[Number(e.target.dataset.suggestion)].checked=e.target.checked;renderSuggestions();}});
+  $('sample-scene').addEventListener('click',()=>{
+    if(pendingSuggestion()){
+      showStage('suggestions');
+      notice('Finish or dismiss the current preview before opening the sample scene.');
+      return;
+    }
+    stopPlayback(false);originalBuffer=null;originalMono=null;originalVersion++;
+    if(videoURL){URL.revokeObjectURL(videoURL);videoURL=null;file=null;}
+    intakeSample=true;intakeDuration=12;
+    $('intake-description').value=SAMPLE;
+    $('intake-duration').value=12;
+    $('intake-duration-value').textContent='12 seconds';
+    renderIntake();
+    prepareSuggestions(false);
+  });
+  $('suggest-source').addEventListener('change',event=>{
+    preferredPreviewSource=event.target.value;
+    renderPreviewSource();
+  });
+  $('suggest-audio').addEventListener('click',()=>prepareSuggestions($('suggest-source').value==='stable'));
+  $('revise-scene').addEventListener('click',()=>showStage('upload'));
+  $('suggestion-cards').addEventListener('change',event=>{
+    const checkbox=event.target;
+    const layer=suggestions.find(item=>item.id===checkbox.dataset.suggestion);
+    if(layer) {
+      layer.checked=checkbox.checked;
+      renderSuggestions();
+    }
+  });
+  $('suggestion-cards').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-preview-action]');
+    if(!button)return;
+    const layer=suggestions.find(item=>item.id===button.closest('.suggestion-card').id);
+    if(button.dataset.previewAction==='generate')generateSuggestion(layer);
+    if(button.dataset.previewAction==='check')checkSuggestion(layer);
+    if(button.dataset.previewAction==='forget' && layer.job && !layer.busy){
+      clearTimeout(layer.timer);
+      layer.busy='Dismissing the local preview…';
+      window.SceneSoundBridge.send('forget',{track_id:layer.id});
+      renderSuggestions();
+    }
+  });
   $('open-editor').addEventListener('click',()=>{if(state.hasProject)openDialog('confirm-dialog');else startProject();});$('confirm-new-project').addEventListener('click',()=>{closeDialog('confirm-dialog');startProject();});
   document.querySelectorAll('[data-stage]').forEach(b=>b.addEventListener('click',()=>showStage(b.dataset.stage)));$('brand-home').addEventListener('click',e=>{e.preventDefault();showStage('upload');});
   $('library-tab').addEventListener('click',()=>{state.leftTab='library';renderLibrary();persistSoon();});$('scene-tab').addEventListener('click',()=>{state.leftTab='scene';renderLibrary();renderMood();persistSoon();});$('edit-scene').addEventListener('click',()=>{state.leftTab='scene';renderLibrary();renderMood();if(innerWidth<700)$('scene-panel').scrollIntoView({behavior:'smooth',block:'start'});});
   $('scene-description').addEventListener('input',e=>{state.scene=e.target.value;directionChanged();});$('custom-mood').addEventListener('input',e=>{state.customMood=e.target.value;directionChanged();});
-  for(const field of ['tone','energy'])$(field).addEventListener('input',e=>{state[field]=Number(e.target.value);moodRevision++;renderMood();directionChanged();});
+  for(const field of ['tone','energy'])$(field).addEventListener('input',e=>{state[field]=Number(e.target.value);delete state.moodLabel;moodRevision++;renderMood();directionChanged();});
   $('duration').addEventListener('input',e=>{state.duration=Number(e.target.value);$('duration-value').textContent=state.duration+'s';renderTimeline();directionChanged();});
-  $('use-mood-suggestion').addEventListener('click',()=>{[state.tone,state.energy]=suggestMood(state.scene);renderMood();directionChanged();requestMood(state.scene);});
-  const map=$('mood-map');function moveMood(e){moodRevision++;const r=map.getBoundingClientRect();state.tone=Math.round(clamp(200*(e.clientX-r.left)/r.width-100,-100,100));state.energy=Math.round(clamp(100-200*(e.clientY-r.top)/r.height,-100,100));renderMood();directionChanged();}
+  $('use-mood-suggestion').addEventListener('click',()=>{Object.assign(state,sceneMood(state.scene));renderMood();directionChanged();requestMood(state.scene);});
+  const map=$('mood-map');function moveMood(e){moodRevision++;delete state.moodLabel;const r=map.getBoundingClientRect();state.tone=Math.round(clamp(200*(e.clientX-r.left)/r.width-100,-100,100));state.energy=Math.round(clamp(100-200*(e.clientY-r.top)/r.height,-100,100));renderMood();directionChanged();}
   map.addEventListener('pointerdown',e=>{map.setPointerCapture(e.pointerId);moveMood(e);});map.addEventListener('pointermove',e=>{if(map.hasPointerCapture(e.pointerId))moveMood(e);});map.addEventListener('pointerup',e=>{moveMood(e);map.releasePointerCapture(e.pointerId);persist();});
   $('new-bin').addEventListener('click',()=>{$('bin-form').hidden=!$('bin-form').hidden;if(!$('bin-form').hidden)$('bin-name').focus();});
   $('bin-form').addEventListener('submit',e=>{e.preventDefault();const name=$('bin-name').value.trim();if(!name||name.toLowerCase()==='all'||state.bins.some(b=>b.toLowerCase()===name.toLowerCase())){$('bin-error').textContent='Choose a different bin name.';return;}state.bins.push(name);state.bin=name;$('bin-name').value='';$('bin-error').textContent='';$('bin-form').hidden=true;renderLibrary();renderTakes();persist();});
@@ -375,6 +689,13 @@
   $('rename-bin-form').addEventListener('submit',e=>{e.preventDefault();try{const name=renameBin(renamingBin,$('rename-bin-name').value);closeDialog('rename-bin-dialog');notice('Mood bin renamed to '+name+'. Saved takes stayed in the bin.');}catch(error){$('rename-bin-error').textContent=error.message;$('rename-bin-error').hidden=false;}});
   $('request-filter').addEventListener('change',e=>{state.request=e.target.value;renderLibrary();persistSoon();});
   $('asset-list').addEventListener('click',e=>{const use=e.target.closest('[data-use]'),browse=e.target.closest('[data-browse]');if(use)useTake(use.dataset.use);else if(browse){const a=assetById(browse.dataset.browse);state.browsed=a.id;if(trackById(a.trackId)){state.selected=a.trackId;state.inspector='takes';renderTimeline();renderInspector();}renderLibrary();persistSoon();}});
+  $('asset-list').addEventListener('change',event=>{
+    const id=event.target.dataset.fileTake;
+    if(!id)return;
+    moveTakeToBin(assetById(id),event.target.value);
+    const control=[...$('asset-list').querySelectorAll('[data-file-take]')].find(select=>select.dataset.fileTake===id);
+    control?.focus();
+  });
   document.querySelectorAll('[data-inspector]').forEach(b=>b.addEventListener('click',()=>{state.inspector=b.dataset.inspector;renderInspector();persistSoon();}));
   $('track-name').addEventListener('input',e=>{const t=selected();if(t){t.name=e.target.value;renderTimeline();directionChanged();}});
   $('track-direction').addEventListener('input',e=>{selected().notes=e.target.value;directionChanged();});$('intensity').addEventListener('change',e=>{selected().level=Number(e.target.value);directionChanged();});
@@ -383,7 +704,8 @@
   $('apply-draft').addEventListener('click',()=>{const t=trackById(draftReview?.id);if(!t)return;if(t.prompt!==draftReview.current||context(t)!==draftReview.signature){notice('The prompt or settings changed during review. Open a fresh draft to keep your latest edits.');closeDialog('draft-dialog');return;}t.prompt=draftReview.next;t.signature=draftReview.signature;t.manual=false;closeDialog('draft-dialog');renderPrompt();persist();notice('Reviewed draft applied. Saved takes keep their original prompts.');});
   $('regenerate-track').addEventListener('click',regenerate);$('generation-mode').addEventListener('change',e=>{state.mode=e.target.value;renderInspector();persistSoon();if(state.mode==='stable')notice(serverConfig.configured?'Stable Audio mode: Generate submits one real request for the selected track.':'Add a Stability API key in Generation setup above the editor.');});
   $('check-job').addEventListener('click',()=>{const t=selected();if(t?.job?.generation_id){t.job.status='checking';window.SceneSoundBridge.send('check',{track_id:t.id,generation_id:t.job.generation_id,request:t.job.request});renderInspector();}});$('forget-job').addEventListener('click',()=>{const t=selected();if(t?.job){t.job.status='forgetting';window.SceneSoundBridge.send('forget',{track_id:t.id});renderInspector();}});
-  $('take-history').addEventListener('click',e=>{const b=e.target.closest('[data-use]');if(b)useTake(b.dataset.use);});$('move-bin').addEventListener('change',e=>{if(selected()){active(selected()).bin=e.target.value;renderLibrary();renderTakes();persist();}});
+  $('take-history').addEventListener('click',e=>{const b=e.target.closest('[data-use]');if(b)useTake(b.dataset.use);});
+  $('move-bin').addEventListener('change',event=>moveTakeToBin(active(selected()),event.target.value));
   $('trim-in').addEventListener('input',e=>{const t=selected(),edit=editFor(active(t));setTrim(t.id,Math.min(Number(e.target.value),edit.end-.1),edit.end);});$('trim-out').addEventListener('input',e=>{const t=selected(),edit=editFor(active(t));setTrim(t.id,edit.start,Number(e.target.value));});
   for(const side of ['in','out'])$('fade-'+side).addEventListener('input',e=>{const edit=editFor(active(selected()));edit[side==='in'?'fadeIn':'fadeOut']=clamp(e.target.value,0,edit.end-edit.start);stopPlayback(false);renderClip();renderTimeline();persistSoon();});
   $('reset-clip').addEventListener('click',()=>{if(!selected())return;stopPlayback(false);delete state.edits[active(selected()).id];renderClip();renderTimeline();persist();notice('Clip restored to the original full take.');});
