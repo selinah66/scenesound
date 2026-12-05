@@ -9,7 +9,7 @@ This is a student-developed application using Stability AI’s Stable Audio API.
 - **Prototype entry point:** `prototype3_comparison/app.py`
 - **Shared MVP entry point:** repository-root `app.py`
 - **Source branch:** [prototype-3-selina-and-jamie](https://github.com/selinah66/scenesound/tree/prototype-3-selina-and-jamie)
-- **Live demo link:** [Streamlink website] (https://scenesound-prototype3.streamlit.app/)
+- **Live demo link:** [Streamlink website](https://scenesound-prototype3.streamlit.app/)
 - **No-credit demo:** choose **Try the demo (no credits needed)** inside the app to compare saved results without generating new audio.
 
 ## Purpose
