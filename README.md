@@ -283,17 +283,17 @@ These links use the branch names that point to the prototype source code.
 
 ## 12. Examples: files from the demo session
 
-The [`Examples/`](Examples/) folder collects the prompt, generated audio, sample audio, and video test files supplied from one MVP demonstration session. They document both the live-generation route and the sample-audio/preview route.
+The [`examples/`](examples/) folder collects the prompt, generated audio, sample audio, and video test files supplied from one MVP demonstration session. They document both the live-generation route and the sample-audio/preview route.
 
 The saved prompt describes **a rainy city alley at night with distant traffic**, with a **Tense** mood and a **10-second** target duration. It includes a selected reference mentioning steady rain and dripping water, and asks for a cohesive environmental soundscape without added music or intelligible speech unless requested.
 
 | File | What it contains | What it demonstrates |
 | --- | --- | --- |
-| [`scenesound_prompt.txt`](Examples/scenesound_prompt.txt) | The downloaded editable prompt, including the scene, mood, requested duration, selected reference, and constraints. | Local NLP reference selection and prompt construction before generation. |
-| [`scenesound_generated.mp3`](Examples/scenesound_generated.mp3) | The Stable Audio result supplied by the team for this run: approximately 10 seconds, stereo, 44.1 kHz. | A saved generated result that reviewers can play without making another API request. |
-| [`scenesound_test.mp3`](Examples/scenesound_test.mp3) | The existing sample recording **“Echoes” by Scott Buckley**, approximately 6 minutes 4 seconds. It is not generated from the saved prompt. | Sample playback and downloads without an API call. |
-| [`scenesound_test_preview.mp4`](Examples/scenesound_test_preview.mp4) | Approximately 68 seconds of nighttime city-intersection footage at 1920 × 1080, combined with the sample music from `scenesound_test.mp3`. | FFmpeg preview assembly and MP4 export using the test-audio route. This file does not contain the 10-second generated result. |
-| [`preview-demo.mp4`](Examples/preview-demo.mp4) | A 10-second, 320 × 180 synthetic color-pattern video with an audio track. | A small technical demonstration asset, distinct from the uploaded movie scene and its exported preview. |
+| [`scenesound_prompt.txt`](examples/scenesound_prompt.txt) | The downloaded editable prompt, including the scene, mood, requested duration, selected reference, and constraints. | Local NLP reference selection and prompt construction before generation. |
+| [`scenesound_generated.mp3`](examples/scenesound_generated.mp3) | The Stable Audio result supplied by the team for this run: approximately 10 seconds, stereo, 44.1 kHz. | A saved generated result that reviewers can play without making another API request. |
+| [`scenesound_test.mp3`](examples/scenesound_test.mp3) | The existing sample recording **“Echoes” by Scott Buckley**, approximately 6 minutes 4 seconds. It is not generated from the saved prompt. | Sample playback and downloads without an API call. |
+| [`scenesound_test_preview.mp4`](examples/scenesound_test_preview.mp4) | Approximately 68 seconds of nighttime city-intersection footage at 1920 × 1080, combined with the sample music from `scenesound_test.mp3`. | FFmpeg preview assembly and MP4 export using the test-audio route. This file does not contain the 10-second generated result. |
+| [`preview-demo.mp4`](examples/preview-demo.mp4) | A 10-second, 320 × 180 synthetic color-pattern video with an audio track. | A small technical demonstration asset, distinct from the uploaded movie scene and its exported preview. |
 
 **How the files relate:** the prompt and generated MP3 belong to the generation route. The sample MP3 and 68-second test preview belong to the sample-audio route. The color-pattern MP4 is a separate technical demo asset included with the session files.
 
