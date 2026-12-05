@@ -2,188 +2,161 @@
 
 **Pair 3: Comparison · TAC 459 Applied Natural Language Processing and Generative AI**
 
-SceneSound helps filmmakers hear how different soundtracks change the feeling of
-the same movie scene. This prototype lets users create or upload two audio
-alternatives, preview them against one short clip, adjust the mix, and download
-the version that best supports their story.
+SceneSound helps filmmakers explore how different soundtracks change the feeling of the same scene. Upload a clip, describe the intended sound, and compare two audio directions against the same footage. Adjust the mix, choose a version, and download the audio or a video preview.
 
-SceneSound is a student-developed application using Stability AI's Stable Audio API.
+This is a student-developed application using Stability AI’s Stable Audio API, not an official Stability AI product.
 
-- **Entry point:** `prototypes/comparison/app.py`
-- **Shared MVP:** root `app.py` as main implementation.
+- **Prototype entry point:** `prototype3_comparison/app.py`
+- **Shared MVP entry point:** repository-root `app.py`
 - **Source branch:** [prototype-3-selina-and-jamie](https://github.com/selinah66/scenesound/tree/prototype-3-selina-and-jamie)
-- **Public demo:** add the current public HTTPS URL here after starting a tunnel or deploying the app. A localhost address is not a public demo link.
+- **No-credit demo:** choose **Try the demo (no credits needed)** inside the app to compare saved results without generating new audio.
 
-## 1. Purpose and intended users
+## Purpose
 
-The prototype targets student filmmakers, independent creators, and editors
-exploring audio for short scenes. Their decision is often emotional and
-contextual: a soundtrack that sounds good alone may not fit the footage.
+Student filmmakers, independent creators, and editors need to hear a soundtrack in context before deciding whether it supports their story. This prototype explores one question:
 
-The comparison experiment asks:
+> Does comparing two sound directions against the same footage help creators choose a soundtrack that fits their intended mood?
 
-> Can hearing two sound directions against the same scene help creators choose a soundtrack that better matches their intended mood and story?
+The prototype supports creative exploration and previewing. Editors still make the final decisions about timing, synchronization, and mixing.
 
-This prototype focuses on auditioning alternatives. Editors remain responsible
-for final timing, creative selection, and professional mixing.
+## Features
 
-## 2. What the prototype does
-
-| Feature | Behavior |
+| Feature | What users can do |
 | --- | --- |
-| Saved demo | Loads one 10-second clip and two prerecorded audio examples without a generation request. |
-| Scene setup | Accepts a video, written description, intended mood, audio category, and preview duration. |
-| Two sound directions | Provides music, ambience, and effect presets, plus a custom direction. |
-| Editable prompts | Builds prompts locally, with advanced editing optional. Manual edits survive setting changes. |
-| Audio generation | An explicit Generate A/B click submits one Stable Audio request for that version. |
-| Automatic preparation | Checks existing generation jobs and assembles completed audio/video previews. |
-| A/B playback | Shows one video player with Play with A / Play with B controls that switch at the same scene position. |
-| Sound mix | Adjusts soundtrack volume and ending fade. An option is to retain and adjust the original scene audio. |
-| Selection and export | Offers A, B, or Neither. Downloads the selected MP4 and original audio separately. |
-| Optional feedback | Keeps reasons and notes in the current session, with no database or CSV export. |
+| Saved demo | Compare a 10-second scene with two saved soundtracks without an API request. |
+| Scene setup | Upload footage, describe the sound, choose a mood and audio category, and set a preview length. |
+| Two alternatives | Choose sound directions for A and B, upload saved audio, or generate new tracks. |
+| Editable prompts | Review and edit locally constructed prompts before generation. |
+| Explicit generation | Generate each version separately; playback and mix changes reuse existing audio. |
+| A/B comparison | Switch soundtracks while reviewing the same moment in the scene. |
+| Sound mix | Adjust soundtrack volume and ending fade; retain original clip audio when a track is present. |
+| Selection and downloads | Choose A, B, or **Neither fits yet**; download the selected audio or MP4 preview. |
 
-## 3. User flow
+## User flow
 
-### A. Try the saved demo
+### Try the saved demo
 
-1. Click **Try the demo — no credits needed**.
-2. Wait while both video previews are prepared automatically.
-3. Press **Play with A**, seek to a moment in the scene, and press **Play with B**.
-4. Optionally open **Sound mix** to adjust volume or the ending fade.
-5. Choose the soundtrack that works better, or select **Neither fits yet**.
-6. Download the chosen video or original audio. Feedback is optional afterward.
+1. Select **Try the demo (no credits needed)**.
+2. Allow the app to prepare both video previews.
+3. Use **Play with A** and **Play with B** to compare the same scene.
+4. Open **Sound mix** to adjust the soundtrack volume or ending fade.
+5. Choose A, B, or **Neither fits yet**.
+6. Download the selected soundtrack or the video with that soundtrack.
 
-The example audio is prerecorded. Changing the description or a style selector
-does not transform those saved recordings. Loading the demo replaces saved
-uploads while retaining completed generated tracks and pending generation jobs.
+The demo uses existing recordings. Editing a description or changing a style does not transform saved audio. Loading the demo replaces saved uploads while retaining generated tracks and pending generation requests in the current session.
 
-### B. Create audio for your own scene
+### Create a comparison for your own scene
 
-1. Click **Create your own** and upload a supported video.
-2. Describe the setting, action, sounds, and any exclusions. Choose the mood,
-   audio category, and preview duration.
-3. Choose **Create new soundtracks** or **Upload saved audio**.
-4. For generation, choose a direction for A and B. Optionally expand
-   **Advanced: edit prompt** to revise the full text.
-5. Click **Generate A** and/or **Generate B** deliberately. Each click submits
-   a separate generation and may use provider credits.
-6. Wait for status checks and previews to complete automatically, then compare.
-7. Choose, mix, and download. One available version can also be downloaded while
-   the other is unavailable.
+1. Select **Create your own** and upload a video.
+2. Describe the scene and desired sound, including exclusions such as “no vocals.”
+3. Choose a mood, audio category, and preview length.
+4. Choose **Upload saved audio** or **Create new soundtracks**.
+5. For new audio, choose directions for A and B. Optionally open **Advanced: edit prompt** to review or revise the text.
+6. Generate the versions you want to compare. Each **Generate** click submits a separate API request and uses provider credits.
+7. Once previews are ready, compare, adjust the mix, select, and download.
 
-**Important expectations:** Audio follows the written description. The app does
-not automatically understand the video. Both previews use the same first N
-seconds. Original clip audio is replaced by default, or retained when enabled in
-Sound mix. Audio-only downloads contain the original soundtrack, with volume, fades,
-and source-audio mixing applied to the video exports.
+If neither version fits, revise the sound direction or prompt and create another version, or upload different audio. Choosing **Neither fits yet** does not generate a replacement automatically.
 
-## 4. UI screenshots and design artifacts
+**How previews work:** the written description guides audio generation; the video is used for previewing and is not automatically analyzed. Both versions use the same first portion of the clip. The soundtrack replaces original clip audio by default. Mix settings affect video previews and exports; audio-only downloads contain the unedited soundtrack.
 
-**Actual interface screenshots have not been supplied with this README. Add
-these captures before submitting the design documentation.** Do not label a
-proposed mockup or a movie frame as a screenshot of the working interface.
+## Interface screenshots
 
-Create `prototypes/comparison/screenshots/` and use these filenames:
+These are actual desktop screenshots of the working prototype. They show the interface and a nighttime city-intersection example; they are not mockups.
 
-| File | What to capture | What it demonstrates |
-| --- | --- | --- |
-| `01-start.png` | SceneSound header, demo/create entry actions, and scene setup. | Purpose, branding, and entry into the workflow. |
-| `02-directions.png` | A/B direction cards and one expanded advanced prompt. | Different audio choices and editable prompt control. |
-| `03-comparison.png` | The prepared A/B player and expanded Sound mix controls. | Same-scene comparison, volume, fade, and source-audio options. |
-| `04-selection.png` | A selected soundtrack, confirmation, and video/audio download buttons. | The completed user journey and usable exports. |
-| `05-mobile.png` | The working page at phone width, or a real phone screenshot. | Mobile layout and accessible controls. |
+### Figure 1. Welcome screen and demo entry
 
-On macOS, use **Shift + Command + 4** to capture the relevant part of the browser.
-The saved demo is sufficient for screenshots; another paid generation is not
-necessary. Avoid showing secrets, personal uploads, or unrelated browser tabs.
+The landing page introduces the comparison workflow and offers a saved demo or a custom scene.
 
-After saving the actual images, embed them below this paragraph using relative
-links. For example:
+![SceneSound welcome screen with branding, workflow stages, and demo and custom-scene buttons](screenshots/01-overview.webp)
 
-```markdown
-![Start screen and scene setup](screenshots/01-start.png)
-![Two sound directions and advanced prompt](screenshots/02-directions.png)
-![A/B comparison and sound mixing](screenshots/03-comparison.png)
-![Selected soundtrack and downloads](screenshots/04-selection.png)
-![Mobile interface](screenshots/05-mobile.png)
-```
+### Figure 2. Scene setup
 
-If separate mockups are required, add them under `design/` with captions stating
-what is proposed versus implemented. The current layout organizes the interface
-into three stages: **Set the scene → Shape alternatives → Compare and choose**.
+An uploaded clip, written sound brief, mood, audio category, and preview-length control establish the shared context for both versions. In this example, both previews use the first 10 seconds of a longer clip.
 
-## 5. Architecture and technical approach
+![Scene setup with an uploaded nighttime clip, a written description, Calm mood, instrumental music, and a 10-second preview](screenshots/02-scene-setup.webp)
+
+### Figure 3. Mood selection
+
+The mood menu lets users specify the intended emotional direction, including Calm, Tense, Hopeful, Mysterious, Melancholic, Joyful, and Urgent.
+
+![Open mood menu showing the available emotional directions](screenshots/03-mood-options.webp)
+
+### Figure 4. Audio category and source
+
+Users can request instrumental music, ambience, or a sound effect, then choose between uploading saved audio and creating new soundtracks.
+
+![Audio category menu and controls for uploading saved audio or generating new soundtracks](screenshots/04-audio-options.webp)
+
+### Figure 5. Sound mixing and A/B playback
+
+The comparison area combines a shared video player with soundtrack-volume and ending-fade controls. Original audio is unavailable in this example because the uploaded clip has no audio track.
+
+![Sound mix controls above a nighttime video preview with Play with A and Play with B buttons](screenshots/05-comparison-and-mix.webp)
+
+### Figure 6. Selection and downloads
+
+After comparing, users select a version and receive a confirmation. Separate buttons download the video with the selected soundtrack or the original audio alone. This screenshot shows saved demo Version A selected.
+
+![Version A selected, confirmation message, and separate video and audio download buttons](screenshots/06-selection-and-downloads.webp)
+
+## Architecture and technical approach
+
+The app runs as a Python/Streamlit web interface. Local code constructs editable text prompts, the Stable Audio integration generates audio, and FFmpeg assembles video previews. A small JavaScript player supports A/B switching.
 
 ```mermaid
 flowchart TD
-    UI["Streamlit interface: app.py"] --> WF["workflow.py: prompts and job state"]
-    WF --> MP["Shared mvp.prompts: local prompt construction"]
-    WF --> API["Shared mvp.audio: Stable Audio API"]
-    API --> MEDIA["Completed audio held in session state"]
-    UI --> SAVED["Uploaded or bundled saved audio"]
-    SAVED --> MEDIA
-    MEDIA --> FF["preview.py: FFmpeg and FFprobe"]
-    UI --> FF
-    FF --> PLAYER["player.py and JavaScript: A/B playback"]
-    PLAYER --> OUT["Selection and media downloads"]
+    UI["Streamlit interface"] --> WF["Prompt and generation workflow"]
+    WF --> API["Shared Stable Audio integration"]
+    API --> STATE["Session audio and job state"]
+    UI --> SAVED["Uploaded or demo audio"]
+    SAVED --> STATE
+    STATE --> MIX["FFmpeg preview assembly"]
+    UI --> MIX
+    MIX --> PLAYER["A/B player and downloads"]
 ```
 
 ### AI and NLP
 
-- `mvp.prompts.build_prompt` combines the written scene, mood, category,
-  duration, and sound direction into an editable prompt.
-- `mvp.audio` submits the reviewed text and separate duration parameter to
-  Stable Audio and retrieves the completed audio using its generation ID.
-- The prototype uses pretrained API inference. It does not train or fine-tune
-  an audio model and does not call Gemini.
-- The shared MVP demonstrates TF-IDF/cosine-similarity reference retrieval.
-  This comparison interface does not run that retrieval.
+- **Local prompt construction:** `mvp.prompts.build_prompt` combines the scene description, mood, audio category, duration, and selected sound direction. Users can review the resulting prompt before submission.
+- **Pretrained audio generation:** `mvp.audio` submits the prompt and duration to Stable Audio and retrieves the result using a generation ID. The prototype does not train or fine-tune an audio model and does not call Gemini.
+- **Connection to the shared MVP:** the MVP demonstrates TF-IDF and cosine-similarity reference retrieval. This comparison interface focuses on auditioning alternatives and does not run that retrieval step.
 
-### State, processing, and design decisions
+### State and technical decisions
 
-- Python and Streamlit provide one web application without a separate mobile
-  codebase. The layout adapts to smaller screens.
-- `st.session_state` holds prompts, saved/generated audio, generation IDs,
-  previews, choices, and notes. Saved uploads and generated tracks are separate.
-- Initial, untouched drafts follow setting changes. Manually edited prompts are
-  preserved until the user explicitly rebuilds them.
-- Generate buttons are the only submission path. Ordinary reruns, playback,
-  downloads, demo loading, and mix changes do not submit generation requests.
-- A Streamlit fragment checks pending jobs about every three seconds while the
-  session is active. Checks pause after an error or two minutes. Users can check
-  the same job again under Generation help without resubmitting it.
-- FFprobe reads video duration and whether an original audio track exists.
-  FFmpeg creates H.264/AAC MP4 previews with consistent duration and mix settings.
-- Preview caching uses the video, audio, duration, volume, fade, and original-audio
-  settings. Changed inputs invalidate the matching preview. Failed exports
-  require an explicit retry; interrupted builds without a result/error resume.
-- The player starts paused. Its A/B labels use saved generation metadata rather
-  than newly changed style selectors. Unknown demo metadata stays unspecified.
-- The main app's branding is reused. Root shared assets are preferred, with
-  bundled copies supporting branches that do not yet have them.
+- Streamlit provides the interface without a separate native mobile codebase.
+- `st.session_state` retains prompts, uploaded/generated audio, pending generation IDs, previews, and the selected version across ordinary page interactions. It is not permanent storage.
+- Saved uploads and generated tracks are stored separately. Manually edited prompts are preserved until explicitly rebuilt.
+- Generation is triggered by a **Generate** button. Playing, downloading, switching versions, and adjusting the mix do not submit a new generation request.
+- Status checks retrieve an existing job. If checking pauses, users can check the same job again without submitting another generation. Forgetting a job only removes local tracking; it does not cancel provider processing.
+- FFprobe reads clip duration and detects an original audio track. FFmpeg trims and assembles H.264/AAC MP4 previews using the selected mix settings.
+- Preview reuse depends on the media and mix settings. Changing those settings requires a matching preview to be prepared again.
+- The A/B player starts paused and is designed to preserve the playback position when switching versions.
+- The prototype reuses SceneSound branding, with bundled assets supporting branches that lack the root shared assets.
 
 ### Main files
 
-| Path | Responsibility |
+Paths below are relative to `prototype3_comparison/`, except where explicitly marked as repository-root paths.
+
+| File or folder | Responsibility |
 | --- | --- |
-| `app.py` | User interface, automatic status section, preview orchestration, selection, and downloads. |
-| `workflow.py` | Presets, prompt protection, state migration, explicit API actions, and demo loading. |
-| `preview.py` | Video metadata, duration checks, local mixing, fades, and MP4 assembly. |
-| `player.py` | Builds and embeds the A/B video player. |
-| `assets/comparison-player.js` | Playback-position preservation and soundtrack switching. |
-| `branding.py`, `comparison.css` | Shared identity, sections, cards, buttons, and responsive styling. |
-| `examples/` | Saved demo clip, two M4A tracks, and provenance notes. |
-| `screenshots/` | Actual UI captures to add for the design submission. |
+| `app.py` | Interface, status display, preview coordination, selection, and downloads. |
+| `workflow.py` | Presets, prompt construction, generation actions, session state, and demo loading. |
+| `preview.py` | Media metadata, duration checks, mixing, fades, and MP4 assembly. |
+| `player.py` | Embeds the comparison player. |
+| `assets/comparison-player.js` | Switches soundtrack versions while preserving playback position. |
+| `branding.py`, `comparison.css` | Branding, layout, and control styling. |
+| `examples/` | Saved demo clip, audio tracks, and provenance notes. |
+| `screenshots/` | The six labeled interface captures embedded above. |
+| Repository-root `mvp/prompts.py` | Shared local prompt builder. |
+| Repository-root `mvp/audio.py` | Shared Stable Audio API integration. |
 
-Paths in this table are relative to `prototypes/comparison/`.
+Keep this folder inside the full SceneSound repository: it depends on shared modules in `mvp/` and the root `requirements.txt`.
 
-## 6. Setup and local launch
+## Setup and local launch
 
-Use Python 3.11 or 3.12 and Streamlit 1.40 or later. Follow the root repository's
-requirements file; no additional Python packages were added for this prototype.
-FFmpeg and FFprobe must be available on PATH.
+Use Python 3.11 or 3.12. Install the repository’s Python dependencies and ensure **FFmpeg and FFprobe** are available on your system PATH.
 
-From the SceneSound repository root, create an environment if needed:
+From the SceneSound repository root on macOS/Linux:
 
 ```bash
 python3 -m venv .venv
@@ -191,117 +164,70 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-On macOS, install the media tools if missing:
+On Windows PowerShell, create the environment with `python -m venv .venv`, activate it with `.venv\Scripts\Activate.ps1`, then run the same installation command.
+
+On macOS with Homebrew, install the media tools if needed:
 
 ```bash
 brew install ffmpeg
 ```
 
-Check and launch:
+Verify the tools and launch the prototype:
 
 ```bash
 ffmpeg -version
 ffprobe -version
-python -m streamlit run prototypes/comparison/app.py
+python -m streamlit run prototype3_comparison/app.py
 ```
 
-For later sessions, activate `.venv` and launch; do not recreate the environment.
+For later sessions, activate the existing environment and run the launch command. The repository-root `app.py` launches the shared MVP instead.
 
-## 7. Create a clickable public demo URL
+### API key for new generation
 
-A quick tunnel provides temporary access to the local app. It is not permanent
-hosting, and `localhost` or a private `192.168...` address will not give remote
-reviewers general access.
+The saved demo and uploaded-audio comparison do not require an API key. To generate new audio, create `.streamlit/secrets.toml` in the **repository root** and add your own key:
 
-**Terminal 1 — keep Streamlit running:**
-
-```bash
-python -m streamlit run prototypes/comparison/app.py
+```toml
+STABILITY_API_KEY = "PASTE_YOUR_OWN_KEY_HERE"
 ```
 
-**Terminal 2 — start Cloudflare Tunnel:**
+Restart Streamlit after adding the key. Generation also requires available provider credits. Keep `secrets.toml` excluded from Git and submitted ZIPs; share setup instructions and placeholders, never real credentials. Hosted deployments require secrets to be configured on the hosting platform.
+
+## Sharing a clickable demo
+
+For temporary access to a local instance, keep Streamlit running and open a second terminal:
 
 ```bash
 cloudflared tunnel --url http://localhost:8501
 ```
 
-Copy the **actual `https://...trycloudflare.com` URL** printed in Terminal 2.
-Open it in a private browser window or on a phone using cellular data to verify
-external access. Share that HTTPS URL and add it to the Public demo line above.
-Do not reuse an old tunnel hostname or paste the example placeholder as a link.
-To make the README link clickable, replace the placeholder in this Markdown:
+Cloudflare prints a public HTTPS link. Share that actual link and keep both processes running, with the computer awake and connected. A new tunnel may receive a different address. `localhost` is accessible only on the host computer; a private network address is not a general public link.
 
-```markdown
-[Open the SceneSound demo](PASTE_THE_ACTUAL_HTTPS_URL_HERE)
-```
+A public instance with a working API key can allow visitors to spend its credits. For a no-spend demonstration, run without a live generation key and use the saved demo or uploaded audio. For availability after the local computer is off, deploy to a host that supports Python, FFmpeg, and FFprobe.
 
-Keep both terminals open and the computer awake and connected. Stopping either
-process ends access; a new quick tunnel normally has a new hostname. If the app
-uses another port, use that same port in the tunnel command.
+## Known limitations
 
-**Generation access:** visitors share the server's configured integration. A
-public link can therefore allow others to spend credits if your server has a
-working API key. Asking visitors to choose the demo is not an enforced limit.
-For a no-spend public demonstration, use an app instance configured without a
-live generation key; the prerecorded demo and saved uploads still work.
+- **Text-guided generation:** the app does not analyze video content, automatically synchronize sound cues, or rank audio quality.
+- **Short previews:** previews use the beginning of the clip, with a duration of 1–30 whole seconds that cannot exceed the clip length. There is no timeline editor or start-offset selection.
+- **Style comparison:** both generated versions use Stable Audio. This is not a comparison between different model providers. Both versions currently share the selected saved/generated audio-source mode.
+- **Basic mixing:** mix settings apply equally to both versions. There is no perceptual loudness matching or professional dialogue/music balancing. Audio-only downloads exclude preview volume, fades, and original clip audio.
+- **Temporary state:** projects, prompts, media, and pending job IDs are session-based. Download outputs before the session ends or the server restarts. There are no accounts or permanent project storage.
+- **External dependencies:** new generation needs a valid key, provider access, and credits. Status checking may pause; forgetting a job does not cancel it or guarantee a refund.
+- **Rendering and playback:** preview preparation uses server resources. Codec support and browser playback behavior may vary. A disabled version button means its usable preview is not ready in the current mode.
+- **Formats:** the interface accepts MP4, MOV, and M4V video and MP3, WAV, M4A, AAC, and OGG audio; actual compatibility depends on the codecs and installed tools.
+- **Prototype deployment:** there is no production worker queue, per-user generation budget, or production concurrency management.
+- **Demo provenance:** saved audio was extracted from the team’s supplied preview files. Original generation prompts and styles are not verified. See `examples/README.md` and retain required media attribution.
 
-For an assessed link that must remain available after the computer is off,
-deploy the entry point to a Python host with FFmpeg/FFprobe support and configure
-secrets on the server. A temporary tunnel alone does not provide that availability.
+## Validation status
 
-## 8. Known limitations
-
-- Preview duration is limited to 1–30 whole seconds and cannot exceed the clip.
-  Shorter-than-one-second clips are rejected. Previews use the clip's beginning;
-  there is no timeline editor or automatic placement of sound cues.
-- Video formats offered are MP4, MOV, and M4V. Saved audio accepts MP3, WAV, M4A,
-  AAC, and OGG; actual codec compatibility depends on FFmpeg and the browser.
-- Generation follows text, not visual understanding. Results can require prompt
-  revision and another paid generation. There is no automatic quality ranking.
-- Both alternatives currently use the same audio-source mode. This is not a
-  multi-provider model-comparison interface.
-- Volume controls apply the same gains to both versions; they do not perform
-  perceptual loudness matching or professional dialogue/music balancing.
-- Audio-only downloads are unprocessed originals. Mix settings are reflected in
-  MP4 exports, not in a separate processed audio-only file.
-- Prompts, audio, pending IDs, selection, and notes are session-based. There are
-  no accounts, permanent project storage, central feedback collection, or CSVs.
-  Download work before closing the session or restarting the server.
-- Status checking can pause; forgetting a job does not cancel provider processing
-  or guarantee a refund. Generation requires a valid key and available credits.
-- Local rendering takes time and resources. This prototype does not include a
-  worker queue, production concurrency controls, or a per-user generation budget.
-- A disabled B button means that its usable preview is not available in the
-  current source mode. Read the displayed reason or try the bundled demo.
-- Browser playback and iframe policies can differ. Verify A/B switching in the
-  target browser; downloaded MP4s provide a local playback alternative.
-- The saved examples are extracted from the team's supplied preview files;
-  original generation prompts/styles are unknown. See `examples/README.md` for
-  provenance and retain any required original-footage attribution.
-
-## 9. Verification and submission checklist
-
-Completed implementation checks used no live generation requests: Python and
-JavaScript syntax, offline interaction simulation, player switching logic, and
-actual FFmpeg exports. Checks covered selection/download matching, prompt edit
-preservation, job retention, paused checks/recovery, interrupted-preview recovery,
-volume/fade behavior, original-audio mixing, and invalid media/settings.
-
-- [ ] Launch from a clean environment using the documented command.
-- [ ] Try the demo without a key; confirm A and B both become playable.
-- [ ] Seek within A and switch to B; check the scene position.
-- [ ] Change volume/fade and test retaining original audio on a clip that has it.
-- [ ] Choose A/B/Neither; open downloaded MP4 and audio files.
-- [ ] Confirm prompt edits survive setting changes.
-- [ ] Add actual screenshots and any required, clearly labeled mockups.
-- [ ] Test the public HTTPS link from outside the host's Wi-Fi.
-- [ ] Exclude real secrets and include run instructions in the submitted codebase.
+The screenshots document the running desktop interface, including scene setup, mixing, comparison controls, and a selected result with download options. They do not by themselves verify audio quality, exported-file playback, mobile behavior, or a live API response. This README update changes documentation and image assets only; it does not introduce or test application code.
 
 ## References
 
+- [Streamlit session state](https://docs.streamlit.io/develop/api-reference/caching-and-state/st.session_state)
 - [Streamlit fragments](https://docs.streamlit.io/develop/api-reference/execution-flow/st.fragment)
 - [Streamlit iframe](https://docs.streamlit.io/develop/api-reference/text/st.iframe)
-- [Streamlit session state](https://docs.streamlit.io/develop/api-reference/caching-and-state/st.session_state)
 - [FFmpeg filters](https://ffmpeg.org/ffmpeg-filters.html)
 - [Stable Audio API reference](https://docs.stability.ai/api-reference/stable-audio/text-to-audio)
 - [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+Media attribution and provenance are maintained in `examples/README.md` alongside the demo assets.
