@@ -5,6 +5,8 @@ layers and the team's existing Python Stable Audio client. The starter MVP in
 `app.py` remains available. No video-frame analysis is performed: the written
 scene description and edited track prompt drive generation.
 
+[Read Annie’s checkpoint walkthrough and try the demo exports](prototypes/prototype-1/README.md).
+
 ## Hosted prototype
 
 **Live app:** https://prototype-1-annie-and-lana.streamlit.app/
@@ -72,8 +74,7 @@ submit the existing demo tracks. A missing or invalid key produces a visible
 configuration/provider error; the app never substitutes demo audio for a failed
 Stable Audio request. Forgetting a job does not cancel it at the provider.
 
-Live provider generation was intentionally left untested at Lana's request.
-Offline tests cover the API contract and editor request/status/result path.
+Deployment checks use the no-credit mode. Offline tests exercise the API contract and editor request, status, and result path with simulated responses.
 
 ## Editing and organization
 
