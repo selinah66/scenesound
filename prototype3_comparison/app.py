@@ -7,17 +7,20 @@ from pathlib import Path
 
 import streamlit as st
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+APP_DIR = Path(__file__).resolve().parent
+REPO_ROOT = APP_DIR.parent
 
-from mvp.audio import StableAudioError
-from prototypes.comparison.branding import load_styles, header, section, version_heading, footer
-from prototypes.comparison.player import render_player
-from prototypes.comparison.preview import PreviewError, create_preview, probe_video_metadata
-from prototypes.comparison.workflow import (
-    CUSTOM_STYLE, STYLES, check_generation, digest, initialize_versions,
-    load_demo, prepare_prompt, submit_generation, track_title, upload_asset,
+for folder in (REPO_ROOT, APP_DIR):
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+
+from branding import load_styles, header, section, version_heading, footer
+from player import render_player
+from preview import PreviewError, create_preview, probe_video_metadata
+from workflow import (
+    CUSTOM_STYLE, STYLES, check_generation, digest,
+    initialize_versions, load_demo, prepare_prompt,
+    submit_generation, track_title, upload_asset,
 )
 
 st.set_page_config(page_title="SceneSound · Find your scene's soundtrack", page_icon="🎬", layout="wide")
@@ -34,7 +37,7 @@ def upload_key(base):
 # Both entry actions only change local inputs. They never generate audio.
 try_demo, create_own = st.columns(2)
 with try_demo:
-    if st.button("Try the demo — no credits needed", key="load_comparison_demo", type="primary"):
+    if st.button("Try the demo (no credits needed)", key="load_comparison_demo", type="primary"):
         try:
             load_demo(st.session_state, versions, Path(__file__).parent / "examples")
         except (OSError, ValueError):
@@ -92,7 +95,7 @@ with st.container(key="comparison_shared"):
         duration = st.slider("Preview length (seconds)", **options)
     if video_duration:
         st.caption(f"Clip: {video_duration:.1f} seconds. Both versions use the same first {duration} seconds.")
-    st.caption("Audio follows your written description; the video is not automatically analyzed.")
+    st.caption("Describe the sound you want. The video is used for previewing only.")
     audio_mode = st.radio("How would you like to add sound?", ["Saved audio (no credits)", "Generate with Stable Audio"],
                           format_func=lambda value: "Upload saved audio" if value.startswith("Saved") else "Create new soundtracks",
                           horizontal=True, key="comparison_audio_mode")
@@ -217,11 +220,11 @@ with st.expander("Sound mix: volume, ending fade, and original audio"):
     original_volume = st.slider("Original audio volume (%)", 0, 100, 100, key="comparison_original_volume") / 100 if keep_original else 1.0
     if not has_original:
         st.caption("This clip has no original audio track.")
-    st.caption("These settings apply equally to both video previews and exports. They use no generation credits.")
+    st.caption("These settings apply equally to both video previews and exports, and use no generation credits.")
 if keep_original:
     st.caption("Original scene audio is kept and mixed with the soundtrack.")
 else:
-    st.caption("Previews replace the clip's original sound. You can keep it in Sound mix.")
+    st.caption("By default, the new soundtrack replaces your video's original sound. Open Sound mix to keep the original audio and adjust the balance.")
 
 assets, previews, labels, identities = {}, {}, {}, {}
 for label, state in versions.items():
@@ -288,19 +291,9 @@ with st.container(key="comparison_choice"):
         st.download_button("Download audio only", data=selected["data"],
                            file_name=f"scenesound_selected_{preference.lower()}{selected['extension']}",
                            mime=selected["mime"] or "application/octet-stream", key="download_selected_audio")
-        st.caption("Audio-only downloads contain the original soundtrack. Volume, fades, and original scene audio are applied to the video export.")
+        st.caption("Audio downloads contain the unedited soundtrack. Volume adjustments, fades, and original scene audio are included in video downloads only.")
     elif preference == "Neither":
         st.info("Try a different direction above. You can keep one version and replace the other, then compare again.")
     else:
         st.caption("Watch both alternatives and choose the one that tells your story.")
-    feedback_identity = (pair_identity, preference) if both_ready else None
-    if st.session_state.get("comparison_feedback_identity") != feedback_identity:
-        st.session_state["comparison_feedback"] = []
-        st.session_state["comparison_feedback_comment"] = ""
-        st.session_state["comparison_feedback_identity"] = feedback_identity
-    if both_ready and preference in ("A", "B", "Neither"):
-        with st.expander("Optional feedback · this visit only"):
-            st.multiselect("What influenced your choice?", ["Mood fit", "Instrumentation", "Pacing", "Audio quality"], key="comparison_feedback")
-            st.text_area("Your notes (optional)", key="comparison_feedback_comment", height=100, max_chars=1000)
-            st.caption("These notes stay in this session. They are not submitted or used to generate audio.")
 footer(REPO_ROOT)
