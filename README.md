@@ -1,4 +1,4 @@
-# SceneSound A/B comparison prototype
+# SceneSound — Prototype 3: Comparison A/B Prototype
 
 This prototype compares two styles from the same Stable Audio model using one
 shared scene, mood, audio type, duration, and uploaded video. It is isolated
