@@ -1,254 +1,276 @@
-# SceneSound
+# SceneSound — Shared MVP
 
-A TAC 459 team project that helps filmmakers turn a written scene description
-into an editable audio prompt and a generated soundscape.
+**TAC 459 · Applied Natural Language Processing and Generative AI · Team project**
 
-The current code includes local NLP retrieval, editable prompts, Stable Audio
-submission and status checks, audio playback/download, and video/audio preview
-assembly with FFmpeg. Live API access requires a configured Stability API key
-and credits. See `UI_FIXES.md` for the latest review and its verification limits.
+SceneSound helps filmmakers turn a written scene description into an editable audio prompt, generate a soundtrack, and preview it with their footage. The shared MVP combines the team’s Python NLP code with Stable Audio generation in a Streamlit interface.
 
-## Current features
+SceneSound is a student-developed application using Stability AI’s Stable Audio API.
 
-- Upload and display an optional MP4 clip.
-- Enter a scene description, mood, audio type, and requested duration.
-- Retrieve sound-description references using TF-IDF and cosine similarity.
-- Let the user choose references; none are selected automatically.
-- Build, edit, and download a text prompt.
-- Submit an audio generation and check its status without resubmitting.
-- Play and download completed audio; retain it while editing a new request.
-- Combine an uploaded MP4 with audio and download the resulting MP4.
-- Try bundled sample audio without making an API call.
+- **MVP entry point:** repository-root `app.py`
+- **Repository:** [selinah66/scenesound](https://github.com/selinah66/scenesound)
+- **Hosted MVP URL:** [Scenesound Website](https://scenesound-usc-tac459.streamlit.app/)
+- **Launch command:** `python -m streamlit run app.py`
+- **No-generation option:** retrieve references, build prompts, and play bundled sample audio without an API key.
 
-The current app uses the written description, not automatic video analysis.
-Text retrieval and sample playback do not need an API key. Generating new audio
-requires a Stability API key and credits. Video preview assembly needs FFmpeg
-on the host and the Python dependencies listed in `requirements.txt`.
+## 1. Purpose and intended users
 
-## MVP workflow
+Student filmmakers, independent creators, and editors often need to explore sound ideas before committing to a finished mix. SceneSound provides a simple workflow for describing a scene, finding useful sound references, reviewing an audio prompt, and hearing a generated result in context.
 
-1. Enter a scene description and choose audio settings.
-2. Retrieve and select relevant text references.
-3. Build and edit the audio prompt.
-4. Click **Generate audio** to submit the edited prompt to Stable Audio.
-5. Play and download the generated result.
-6. If footage is uploaded, build and download a combined video preview.
+The MVP demonstrates this core question:
 
-Stable Audio is the integrated external AI API. Gemini is not part of the current
-plan: the team's Python code constructs the prompt directly. Confirm with the
-instructor that Stable Audio satisfies the course's frontier-model API
-requirement. TF-IDF retrieval demonstrates NLP concepts but is not an LLM.
+> Can local NLP retrieval and an editable prompt help a creator turn a scene description into a useful audio preview?
 
-Video/audio previews use `mvp/preview.py`. The original soundtrack is replaced;
-shorter generated audio is padded and longer audio is trimmed to the video.
+Users retain creative control over the references and prompt. Editors remain responsible for final sound selection, synchronization, and production mixing.
 
-## Setup
+## 2. Current features
 
-Use Python 3.11 or newer; Python 3.12 is recommended. Open a terminal in the
-folder containing `app.py` and `requirements.txt`.
+| Feature | MVP behavior |
+| --- | --- |
+| Optional footage | Upload and display an MP4 clip for visual reference and preview assembly. |
+| Scene inputs | Enter a written description, mood, audio category, and requested duration. |
+| Local NLP retrieval | Rank sound-description references using TF-IDF and cosine similarity, filtered by audio category. |
+| Reference selection | Let users choose relevant descriptions; none are selected automatically. |
+| Editable prompt | Build, edit, and download a prompt from the user’s inputs and chosen references. |
+| Audio generation | Submit the reviewed prompt to Stable Audio through an explicit generation action. |
+| Job tracking | Retain the generation ID and check an existing request without resubmitting it. |
+| Playback and download | Play and download completed audio, retaining it across ordinary page interactions. |
+| Video preview | Combine an uploaded clip with audio using FFmpeg and download the resulting MP4. |
+| Sample audio | Try bundled audio without making a generation request. |
 
-Create a virtual environment:
+The video is used for display and previewing.
 
-```bash
-python -m venv .venv
+## 3. User flow
+
+### Generate audio for a scene
+
+1. Optionally upload an MP4 clip.
+2. Describe the setting and sounds you want. Include constraints such as “no vocals” or “no traffic.”
+3. Choose a mood, audio category, and requested duration.
+4. Select **Find sound ideas**, review the retrieved descriptions, and choose any useful references.
+5. Select **Build editable prompt**. Review and revise the text before submission; download it if useful.
+6. Select **Generate audio** to submit the edited prompt to Stable Audio.
+7. Check the existing generation’s status until the audio is available. Checking status does not submit a new generation.
+8. Play and download the completed audio.
+9. If a clip is uploaded, assemble and download a combined video/audio preview.
+
+Changing scene inputs or rebuilding the prompt can clear the previous draft. Download manual prompt edits you want to keep before changing the request. Previously completed audio is retained while a new request is prepared; it should not be mistaken for a result generated from the new inputs.
+
+### Explore without generating
+
+Use retrieval and prompt construction without credentials, or load the bundled sample audio to try playback and downloads. With FFmpeg installed, sample audio can also support local video-preview testing. Sample playback is an existing recording, not a new AI generation.
+
+### What the exports contain
+
+- **Prompt:** the reviewed text prompt.
+- **Audio:** the completed generated track or the selected sample recording.
+- **Video preview:** the uploaded clip with its original soundtrack replaced by the selected audio. Audio is trimmed or padded to fit the video.
+
+## 4. Interface and design documentation
+
+The interface follows a guided sequence: **Describe → Retrieve → Review prompt → Generate → Preview and download**. Users review both references and prompt text before making a generation request. The sample-audio route allows exploration without generation credits.
+
+**MVP screenshots are not included in this README revision.** The available comparison-prototype screenshots document a separate interface and are not presented as MVP captures. This section describes the MVP design; it is not a substitute for actual MVP UI screenshots in the submission’s design documentation.
+
+## 5. Architecture and technical approach
+
+Streamlit coordinates the user interface and session state. Local Python modules retrieve text references and construct a prompt. The Stable Audio integration handles generation, and FFmpeg assembles audio/video previews.
+
+```mermaid
+flowchart TD
+    UI["Streamlit interface and session state"] --> NLP["TF-IDF reference retrieval"]
+    DATA["Sound-description CSV"] --> NLP
+    NLP --> PROMPT["Selected references and editable prompt"]
+    PROMPT --> API["Stable Audio generation and status checks"]
+    API --> AUDIO["Audio playback and download"]
+    SAMPLE["Bundled sample audio"] --> AUDIO
+    AUDIO --> PREVIEW["FFmpeg video preview"]
+    UI --> PREVIEW
+    PREVIEW --> EXPORT["MP4 download"]
 ```
 
-On macOS/Linux, use `python3` instead if `python` is unavailable.
+### AI and NLP components
 
-Activate it on macOS/Linux:
+1. **Preprocessing and TF-IDF:** `mvp/nlp.py` loads the description collection and represents its text as weighted term vectors. The same fitted vectorizer transforms the user’s query.
+2. **Cosine similarity:** the query vector is compared with reference vectors to rank descriptions within the selected audio category. Users decide which references to keep.
+3. **Local prompt construction:** `mvp/prompts.py` combines the original scene, explicit settings, and selected references into an editable template.
+4. **Pretrained generation:** `mvp/audio.py` sends the reviewed prompt and a separate duration parameter to Stable Audio, retains the generation ID, and retrieves the completed result.
+5. **Media processing:** `mvp/preview.py` uses FFmpeg to combine the selected audio with uploaded footage.
+
+### Technical decisions
+
+| Decision | Reason and tradeoff |
+| --- | --- |
+| Python and Streamlit | Keep the MVP in one familiar language and web interface; native mobile development is unnecessary for this workflow. |
+| TF-IDF and cosine similarity | Demonstrate class NLP concepts with transparent, inexpensive retrieval; vocabulary overlap can miss meaning and synonyms. |
+| User-selected references | Give creators control over retrieved ideas; retrieval relevance still requires review. |
+| Editable prompt | Preserve human control before generation; input changes may require rebuilding or saving edits. |
+| Hosted audio model | Avoid training or running an audio model locally; generation depends on provider access, credits, and response time. |
+| Explicit generation button | Prevent ordinary Streamlit reruns from unintentionally submitting generation requests. |
+| Generation ID tracking | Check a pending request separately from creating a new one. Losing local tracking does not cancel a provider job. |
+| Session-based results | Keep audio available during ordinary interactions; provide downloads because sessions are not permanent storage. |
+| FFmpeg previews | Produce a downloadable MP4 locally; the host must have the media tools installed. |
+
+### Main files
+
+All paths below are relative to the repository root.
+
+| File or folder | Responsibility |
+| --- | --- |
+| `app.py` | MVP interface, user actions, session state, playback, and downloads. |
+| `mvp/nlp.py` | Load descriptions, preprocess text, compute TF-IDF, and rank references. |
+| `mvp/prompts.py` | Construct the editable prompt from inputs and selected references. |
+| `mvp/audio.py` | Submit Stable Audio requests and retrieve generation results. |
+| `mvp/preview.py` | Assemble video/audio previews with FFmpeg. |
+| `data/sound_descriptions.csv` | Text descriptions used for reference retrieval. |
+| `requirements.txt` | Python dependencies and version constraints. |
+| `packages.txt` | System packages for the Streamlit Community Cloud deployment, including FFmpeg. |
+
+### Data and provenance
+
+The reference CSV contains **text descriptions**, not recorded sounds or training data for Stable Audio. Its required fields are:
+
+| Column | Content |
+| --- | --- |
+| `id` | Unique reference identifier. |
+| `audio_type` | `Ambience`, `Sound effect`, or `Instrumental music`. |
+| `description` | Short description of the sound. |
+
+The project documentation maps preprocessing and TF-IDF work to Class 2 sections 2.2 and 2.4 and Class 3 sections 3.1.2 and 3.1. SceneSound adds category filtering, user selection, prompt construction, and interface integration. 
+
+## 6. Setup and local launch
+
+Use **Python 3.11 or 3.12**. Run commands from the SceneSound repository root, which contains `app.py` and `requirements.txt`.
+
+### macOS / Linux
 
 ```bash
+cd ~/Documents/scenesound
+python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-Or activate it in Windows PowerShell:
+### Windows PowerShell
 
 ```powershell
+cd path\to\scenesound
+python -m venv .venv
 .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
-Install dependencies and launch (video preview also needs FFmpeg installed;
-`packages.txt` configures it on Streamlit Community Cloud):
+### Install FFmpeg for video previews
+
+On macOS with Homebrew:
 
 ```bash
-python -m pip install -r requirements.txt
+brew install ffmpeg
+```
+
+On other systems, install FFmpeg using the appropriate system package or official installation guidance. Verify that it is available:
+
+```bash
+ffmpeg -version
+```
+
+The root `packages.txt` declares system dependencies for Streamlit Community Cloud; installing Python requirements alone does not install the FFmpeg executable locally.
+
+### Launch the MVP
+
+```bash
 python -m streamlit run app.py
 ```
 
-Open the local URL printed in the terminal, normally `http://localhost:8501`.
-Run from the project root so that the `mvp` imports and data paths resolve.
+Open the URL printed in Terminal, normally `http://localhost:8501`. For later sessions, activate the existing environment and run this launch command. Do not recreate the environment each time.
 
-## How to use the current version
+## 7. API key and configuration
 
-1. Optionally upload an MP4 for visual reference.
-2. Describe the setting and desired sounds.
-3. Choose a mood, audio type, and duration.
-4. Click **Find sound ideas** and select any useful descriptions.
-5. Click **Build editable prompt**.
-6. Review the text, make changes, and download the prompt.
+Local retrieval, prompt construction, and sample playback do not need a key. **Generating new audio requires a valid Stability API key and available credits.**
 
-Changing the scene or settings clears the previous prompt draft. Download any
-edits you want to keep before changing inputs or rebuilding the prompt.
-
-## Code and data
-
-Read the files in this order:
-
-1. `data/sound_descriptions.csv`: a small text collection for retrieval. The
-   starter examples were AI-authored; the team should review, revise, and expand
-   them and record the provenance of any additions.
-2. `mvp/nlp.py`: loads descriptions, preprocesses text, fits TF-IDF on the
-   reference collection, and ranks matches within the selected audio type.
-3. `mvp/prompts.py`: combines user inputs and explicitly selected references
-   into a prompt template.
-4. `app.py`: connects the functions to Streamlit widgets and session state.
-
-The CSV requires these columns:
-
-| Column | Purpose |
-| --- | --- |
-| `id` | Unique identifier for each description |
-| `audio_type` | `Ambience`, `Sound effect`, or `Instrumental music` |
-| `description` | A short description of the sound |
-
-This CSV is a retrieval collection, not recorded audio or training data for
-Stable Audio. A small team-written collection is sufficient for initial
-experiments; no audio dataset is required for this retrieval step.
-
-## Course concepts
-
-The starter adapts text preprocessing and TF-IDF concepts from the supplied
-Class 2 and Class 3 notebooks. Comments in `mvp/nlp.py` identify the relevant
-sections: Class 2 sections 2.2 and 2.4, and Class 3 sections 3.1.2 and 3.1.
-
-SceneSound-specific additions include audio-type filtering, ranking references,
-user selection, prompt construction, and interface integration. The team should
-understand and explain these adaptations and follow the course's guidance on
-writing the MVP mostly themselves.
-
-## Team MVP responsibilities
-
-| Member | Responsibility |
-| --- | --- |
-| 1 | Review and finish preprocessing and TF-IDF retrieval; curate the sound-description CSV. |
-| 2 | Improve prompt construction and check that users can review and edit the prompt before generation. |
-| 3 | Connect Stable Audio: submit requests, track generation IDs, check completion with a timeout, and retrieve audio. |
-| 4 | Add playback and download; preserve audio in session state without triggering another generation. |
-| 5 | Integrate the functions into Streamlit and check functionality on desktop and mobile browsers. |
-| 6 | Design the UI/UX with Member 5, lead usability testing, deploy the website, and create the QR code. |
-
-Each member should document their own functions and setup requirements. Use
-branches and pull requests to review and combine changes.
-
-For the audio handoff, use the final edited prompt and send duration separately
-as an API parameter. Keep generation inside an explicit button action. Save
-the completed audio, format, prompt, and duration in session state; display the
-player and download button outside the generation button block. Clearly label
-older audio when the request changes, and retain it if a new request fails.
-Session state is not permanent storage.
-
-Member 4 can test with a permitted local MP3 before the API is connected. Label
-that as test audio rather than presenting it as generated output.
-
-## Prototype directions
-
-After completing the shared MVP, each pair builds a small working prototype:
-
-- **Pair 1 — Prompting:** add an "Other" mood, prompt enhancement, and a way to
-  clarify or edit requests.
-- **Pair 2 — Iteration:** collect feedback after playback and generate a revised
-  version closer to the user's request.
-- **Pair 3 — Comparison:** compare two audio versions with the same short video,
-  starting with different styles from the same model.
-
-The team will select one prototype and improve it into the final product,
-explaining the choice and tradeoffs.
-
-## API keys and configuration
-
-The current local features do not use credentials. When the Stable Audio
-integration is added, read the key from environment variables or Streamlit
-secrets. A `.env.example` file contains placeholders only; it does not make the
-app load `.env` automatically.
-
-For local Streamlit secrets, the planned configuration is:
+Create `.streamlit/secrets.toml` inside the repository root:
 
 ```toml
-# .streamlit/secrets.toml — local only; do not commit
-STABILITY_API_KEY = "YOUR_API_KEY"
+STABILITY_API_KEY = "PASTE_YOUR_OWN_KEY_HERE"
 ```
 
-Add `.env`, `.venv/`, and `.streamlit/secrets.toml` to `.gitignore` if not already
-excluded. Never put real keys in source code, the CSV, screenshots, or commits.
-For deployment, configure secrets in the hosting platform's settings.
+Restart Streamlit after adding the key. For hosted deployments, configure the secret in the hosting platform’s settings.
 
-## Sharing during development
+Keep `.streamlit/secrets.toml`, `.env`, and `.venv/` excluded from Git and submission archives. Provide placeholder configuration and setup instructions rather than real credentials. A `.env.example` file is documentation; it does not make the app load `.env` automatically.
 
-The local app has been run successfully and shared through a temporary
-Cloudflare tunnel. To start a tunnel after installing `cloudflared`, keep
-Streamlit running and run this in a second terminal:
+Each new generation can use provider credits. Playback, downloads, retrieval, and local preview assembly reuse existing assets rather than generating another track. Checking an existing generation ID should use the result/status endpoint, not submit a new generation.
+
+## 8. Sharing and deployment
+
+For temporary access, keep Streamlit running and start Cloudflare Tunnel in a second terminal after installing `cloudflared`:
 
 ```bash
 cloudflared tunnel --url http://localhost:8501
 ```
 
-Share the generated `trycloudflare.com` URL. Keep both processes running and
-the laptop awake and connected. This is temporary sharing, not a permanent
-deployment. Once paid generation is enabled, people with access to the app may
-be able to spend the configured API credits.
+Share the actual HTTPS URL printed by Cloudflare. Both processes must stay running and the computer must remain awake and connected. A new tunnel may have a different address. `localhost` is only accessible on the host computer; a private network address is not a general public demo link.
 
-The final product should have a deployed website, a mobile-friendly page, and
-a QR code. A native App Store or Google Play app is not required by the updated
-course guidance.
+A public instance with a working API key may let visitors spend the configured credits. Use sample audio and an instance without a live generation key for a no-spend demonstration.
 
-## Limitations and checks
+For a persistent website, deploy the root `app.py` to a Python host that supports Streamlit and FFmpeg, install the repository dependencies, and configure secrets on that host. Verify the actual deployed URL before sharing it or generating a QR code. No public deployment URL is supplied in this README.
 
-- TF-IDF matches vocabulary, not meaning. It can miss synonyms or suggest
-  inappropriate references.
-- Similarity scores are not probabilities or confidence estimates.
-- Keeping stop words does not make retrieval understand negation: "no traffic"
-  may still retrieve traffic descriptions. Users must review the results.
-- Mood is user-selected; no mood or sentiment classifier is implemented.
-- Requested duration is not yet checked against the uploaded video's duration.
-- Combined previews replace source audio; dialogue-preserving mixing and a
-  multi-track editing timeline are not implemented.
-- Check blank input, no-overlap queries, audio-type filtering, selected
-  references, manual prompt edits, and prompt downloads.
-- Once audio is connected, verify that playback, downloads, and ordinary widget
-  changes do not trigger another API request.
-- Keep routine uploads and generated media out of Git. Include only small,
-  deliberately selected examples with permission and attribution.
+## 9. MVP ownership and prototype development
 
-## Verification status
+| Member | Component responsibility |
+| --- | --- |
+| 1 | NLP preprocessing, TF-IDF retrieval, and reference collection. |
+| 2 | Prompt construction and editable prompt handling. |
+| 3 | Stable Audio submission, generation tracking, and result retrieval. |
+| 4 | Audio playback, download, and result persistence during interactions. |
+| 5 | Streamlit integration and desktop/mobile functionality checks. |
+| 6 | UI/UX design with Member 5, usability testing, deployment, README, and QR code. |
 
-The local Streamlit app has been run successfully. Earlier checks exercised
-retrieval and prompt construction for relevant queries, no-overlap queries,
-blank input, audio-type filtering, ranking, and preservation of scene text.
-These checks do not establish audio quality or complete end-to-end operation.
+Use branches and pull requests to review and integrate changes. The shared MVP demonstrates the core workflow; the three pair prototypes explore additional interactions:
 
-API integration and combined video/audio export are present in this version.
-The latest review checked Python syntax, sample media, and application logic
-with mocked UI/API calls. The authoring environment could not install Streamlit,
-requests, or PyAV, so full Streamlit execution and live API generation must be
-verified locally. See `UI_FIXES.md` for the check list.
+| Prototype | Direction beyond the MVP | Source branch |
+| --- | --- | --- |
+| Pair 1 — Prompting | Custom mood, prompt enhancement, and clarification or editing of requests. | [Annie and Lana](https://github.com/selinah66/scenesound/tree/prototype-1-annie-and-lana) |
+| Pair 2 — Iteration | Feedback after playback and a revised generation closer to the user’s intent. | [Cici and Beamlak](https://github.com/selinah66/scenesound/tree/prototype-2-cici-and-beamlak) |
+| Pair 3 — Comparison | Two audio versions against the same short video, initially using different styles from the same model. | [Selina and Jamie](https://github.com/selinah66/scenesound/tree/prototype-3-selina-and-jamie) |
+
+These links use the branch names that point to the prototype source code.
+
+## 10. Known limitations
+
+- **Lexical matching:** TF-IDF relies on shared vocabulary and can miss synonyms or return unsuitable references. Similarity scores are not probabilities or confidence estimates.
+- **Negation:** a query such as “no traffic” may still retrieve traffic descriptions. Users must review references and the final prompt.
+- **User-defined mood:** mood is selected explicitly; no sentiment or mood classifier is implemented.
+- **No visual analysis:** generated sound follows the written description, not automatically detected events in the footage.
+- **Duration:** requested generation duration is not yet validated against the uploaded video’s duration. Preview assembly trims or pads audio to the video.
+- **Basic preview:** the original soundtrack is replaced. Dialogue-preserving mixing, cue synchronization, and a multitrack timeline are not implemented.
+- **Temporary state:** session state is not a permanent project database. Download work before ending the session or restarting the server.
+- **External generation:** access depends on a valid key, credits, provider availability, and generation time. A failed request or forgotten generation ID does not establish whether the provider cancelled or refunded it.
+- **Media dependencies:** local and hosted video export require FFmpeg and compatible media. Rendering can use significant host resources.
+- **Deployment and mobile:** this README does not verify an always-available public link or complete mobile-browser compatibility.
+
+Keep routine uploads and generated media out of Git. Include only deliberately selected examples with appropriate permission and attribution.
+
+## 11. Verification and troubleshooting
+
+**Team-reported testing:** The hosted Streamlit app and sample-audio playback were successfully tested. Common errors are listed below:
+
+| Problem | First check |
+| --- | --- |
+| `No module named streamlit` | Activate the project environment and install `requirements.txt` with the same Python used to launch the app. |
+| `No module named mvp` | Run the launch command from the repository root with the full `mvp/` folder present. |
+| Missing API key | Check `.streamlit/secrets.toml`, the exact `STABILITY_API_KEY` name, and restart Streamlit. |
+| Generation is pending | Check the existing job’s status rather than clicking Generate again. |
+| Preview export fails | Confirm `ffmpeg -version` works and try a short, compatible MP4. |
+| Another person cannot open the link | Share the active public HTTPS address, not localhost. Confirm the app and tunnel are running. |
 
 ## References
 
 - [scikit-learn: TfidfVectorizer](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html)
-- [scikit-learn: cosine_similarity](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html)
+- [scikit-learn: cosine similarity](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html)
 - [Streamlit: file uploader](https://docs.streamlit.io/develop/api-reference/widgets/st.file_uploader)
 - [Streamlit: session state](https://docs.streamlit.io/develop/api-reference/caching-and-state/st.session_state)
 - [Streamlit: audio playback](https://docs.streamlit.io/develop/api-reference/media/st.audio)
 - [Streamlit: download button](https://docs.streamlit.io/develop/api-reference/widgets/st.download_button)
 - [Stability AI: text-to-audio API](https://docs.stability.ai/api-reference/stable-audio/text-to-audio)
+- [FFmpeg documentation](https://ffmpeg.org/documentation.html)
 - [Cloudflare: Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
-## Audio attribution
-
-The following attribution is retained for the referenced test music. This
-credit does not identify the track as SceneSound-generated audio.
-
-Echoes by Scott Buckley | www.scottbuckley.com.au  
-Music promoted by https://www.chosic.com/free-music/all/  
-Creative Commons CC BY 4.0  
-https://creativecommons.org/licenses/by/4.0/
