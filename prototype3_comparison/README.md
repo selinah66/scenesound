@@ -4,7 +4,7 @@
 
 SceneSound helps filmmakers explore how different soundtracks change the feeling of the same scene. Upload a clip, describe the intended sound, and compare two audio directions against the same footage. Adjust the mix, choose a version, and download the audio or a video preview.
 
-This is a student-developed application using Stability AI’s Stable Audio API, not an official Stability AI product.
+This is a student-developed application using Stability AI’s Stable Audio API.
 
 - **Prototype entry point:** `prototype3_comparison/app.py`
 - **Shared MVP entry point:** repository-root `app.py`
@@ -150,7 +150,7 @@ Paths below are relative to `prototype3_comparison/`, except where explicitly ma
 | Repository-root `mvp/prompts.py` | Shared local prompt builder. |
 | Repository-root `mvp/audio.py` | Shared Stable Audio API integration. |
 
-Keep this folder inside the full SceneSound repository: it depends on shared modules in `mvp/` and the root `requirements.txt`.
+This file depends on shared modules in `mvp/` and the root `requirements.txt`.
 
 ## Setup and local launch
 
@@ -216,10 +216,6 @@ A public instance with a working API key can allow visitors to spend its credits
 - **Formats:** the interface accepts MP4, MOV, and M4V video and MP3, WAV, M4A, AAC, and OGG audio; actual compatibility depends on the codecs and installed tools.
 - **Prototype deployment:** there is no production worker queue, per-user generation budget, or production concurrency management.
 - **Demo provenance:** saved audio was extracted from the team’s supplied preview files. Original generation prompts and styles are not verified. See `examples/README.md` and retain required media attribution.
-
-## Validation status
-
-The screenshots document the running desktop interface, including scene setup, mixing, comparison controls, and a selected result with download options. They do not by themselves verify audio quality, exported-file playback, mobile behavior, or a live API response. This README update changes documentation and image assets only; it does not introduce or test application code.
 
 ## References
 
