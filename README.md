@@ -6,10 +6,10 @@ SceneSound helps filmmakers explore how different soundtracks change the feeling
 
 This is a student-developed application using Stability AI’s Stable Audio API.
 
-- **Prototype entry point:** `prototype3_comparison/app.py`
-- **Shared MVP entry point:** repository-root `app.py`
+- **Prototype entry point:** repository-root `app.py` on the comparison branch.
+- **Shared MVP:** switch to the `main` branch and run its repository-root `app.py`. The root app on the comparison branch launches this prototype.
 - **Source branch:** [prototype-3-selina-and-jamie](https://github.com/selinah66/scenesound/tree/prototype-3-selina-and-jamie)
-- **Live demo link:** [Streamlink website](https://scenesound-prototype3.streamlit.app/)
+- **Live demo link:** [Open the comparison prototype](https://scenesound-prototype3.streamlit.app/)
 - **No-credit demo:** choose **Try the demo (no credits needed)** inside the app to compare saved results without generating new audio.
 
 ## Purpose
@@ -118,8 +118,8 @@ flowchart TD
 
 ### AI and NLP
 
-- **Local prompt construction:** `mvp.prompts.build_prompt` combines the scene description, mood, audio category, duration, and selected sound direction. Users can review the resulting prompt before submission.
-- **Pretrained audio generation:** `mvp.audio` submits the prompt and duration to Stable Audio and retrieves the result using a generation ID. The prototype does not train or fine-tune an audio model and does not call Gemini.
+- **Local prompt construction:** `mvp_elements.prompts.build_prompt` combines the scene description, mood, audio category, duration, and selected sound direction. Users can review the resulting prompt before submission.
+- **Pretrained audio generation:** `mvp_elements.audio` submits the prompt and duration to Stable Audio and retrieves the result using a generation ID. The prototype does not train or fine-tune an audio model and does not call Gemini.
 - **Connection to the shared MVP:** the MVP demonstrates TF-IDF and cosine-similarity reference retrieval. This comparison interface focuses on auditioning alternatives and does not run that retrieval step.
 
 ### State and technical decisions
@@ -136,22 +136,26 @@ flowchart TD
 
 ### Main files
 
-Paths below are relative to `prototype3_comparison/`, except where explicitly marked as repository-root paths.
+All paths below are relative to the repository root on the `prototype-3-selina-and-jamie` branch. Keep this README at that root so its `screenshots/` links resolve correctly.
 
 | File or folder | Responsibility |
 | --- | --- |
-| `app.py` | Interface, status display, preview coordination, selection, and downloads. |
-| `workflow.py` | Presets, prompt construction, generation actions, session state, and demo loading. |
-| `preview.py` | Media metadata, duration checks, mixing, fades, and MP4 assembly. |
-| `player.py` | Embeds the comparison player. |
-| `assets/comparison-player.js` | Switches soundtrack versions while preserving playback position. |
-| `branding.py`, `comparison.css` | Branding, layout, and control styling. |
-| `examples/` | Saved demo clip, audio tracks, and provenance notes. |
-| `screenshots/` | The six labeled interface captures embedded above. |
-| Repository-root `mvp/prompts.py` | Shared local prompt builder. |
-| Repository-root `mvp/audio.py` | Shared Stable Audio API integration. |
+| `app.py` | Prototype entry point: interface, status display, preview coordination, selection, and downloads. |
+| `prototype3_comparison/workflow.py` | Presets, prompt construction, generation actions, session state, and demo loading. |
+| `preview.py` | Media metadata, duration checks, mixing, fades, and MP4 assembly; the root app imports this module as `preview`. |
+| `prototype3_comparison/player.py` | Embeds the comparison player. |
+| `prototype3_comparison/assets/comparison-player.js` | A/B player JavaScript; retain the player’s bundled asset layout. |
+| `prototype3_comparison/branding.py`, `prototype3_comparison/comparison.css` | Branding and control styling; retain the branding module’s bundled layout. |
+| `mvp_elements/prompts.py` | Shared local prompt builder imported by the workflow. |
+| `mvp_elements/audio.py` | Shared Stable Audio integration imported by the workflow. |
+| `examples/` | Demo files loaded beside root `app.py`: `demo_video.mp4`, `demo_audio_A.m4a`, and `demo_audio_B.m4a`. |
+| `screenshots/` | The six interface captures embedded above, beside this README. |
+| `requirements.txt` | Python dependencies for this branch. |
+| `packages.txt` | System dependency declaration for hosted deployment, including `ffmpeg`. |
 
-This file depends on shared modules in `mvp/` and the root `requirements.txt`.
+The supplied code confirms the imports and demo lookup paths above. The player and branding source files were not included in this path review; preserve their existing asset locations. Image links in this README remain relative to the README, not to the Python modules.
+
+This prototype depends on `mvp_elements/`. Do not remove that folder when packaging the comparison branch. Python filenames in the repository should use their module names (`app.py`, `preview.py`), without attachment-download suffixes such as `(9)` or `(1)`.
 
 ## Setup and local launch
 
@@ -178,10 +182,10 @@ Verify the tools and launch the prototype:
 ```bash
 ffmpeg -version
 ffprobe -version
-python -m streamlit run prototype3_comparison/app.py
+python -m streamlit run app.py
 ```
 
-For later sessions, activate the existing environment and run the launch command. The repository-root `app.py` launches the shared MVP instead.
+For later sessions, activate the existing environment and run the launch command from the repository root. On the comparison branch, root `app.py` launches this prototype. On `main`, root `app.py` launches the shared MVP. Streamlit deployment should select the comparison branch and `app.py` as its main file path.
 
 ### API key for new generation
 
@@ -216,7 +220,7 @@ A public instance with a working API key can allow visitors to spend its credits
 - **Rendering and playback:** preview preparation uses server resources. Codec support and browser playback behavior may vary. A disabled version button means its usable preview is not ready in the current mode.
 - **Formats:** the interface accepts MP4, MOV, and M4V video and MP3, WAV, M4A, AAC, and OGG audio; actual compatibility depends on the codecs and installed tools.
 - **Prototype deployment:** there is no production worker queue, per-user generation budget, or production concurrency management.
-- **Demo provenance:** saved audio was extracted from the team’s supplied preview files. Original generation prompts and styles are not verified. See `examples/README.md` and retain required media attribution.
+- **Demo provenance:** saved audio was extracted from the team’s supplied preview files. Original generation prompts and styles are not verified. Retain the demo media’s provenance notes and any required attribution alongside the files in `examples/`.
 
 ## References
 
@@ -227,4 +231,4 @@ A public instance with a working API key can allow visitors to spend its credits
 - [Stable Audio API reference](https://docs.stability.ai/api-reference/stable-audio/text-to-audio)
 - [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
-Media attribution and provenance are maintained in `examples/README.md` alongside the demo assets.
+Keep media attribution and provenance alongside the demo assets in repository-root `examples/`. A separate `examples/README.md` was not supplied in this path review.

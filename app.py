@@ -8,7 +8,7 @@ from pathlib import Path
 import streamlit as st
 
 APP_DIR = Path(__file__).resolve().parent
-REPO_ROOT = APP_DIR.parent
+REPO_ROOT = APP_DIR
 
 for folder in (REPO_ROOT, APP_DIR):
     if str(folder) not in sys.path:
