@@ -1,7 +1,5 @@
 # SceneSound · Prototype 1 · Annie + Lana
 
-## This prototype allows users to have more control over their soundtrack by letting them shape the scene’s mood and write a separate prompt for each sound . Each soundtrack is further seperated into indivdual audio layers such as ambine, action effects, and music. The editing workspace further allows them to edit, trim, and have more personal control over the audio as if using a real audio editing software.
-
 ## Purpose
 
 Prototype 1 gives filmmakers control over both the sounds they generate and how those sounds fit their footage. They can set the mood of a scene and give ambience, action effects, and music their own prompts, so they can keep the rain they like while asking for more urgent footsteps. In the editing workspace, they can audition takes against the picture, trim or fade each sound, and adjust its volume in the final mix.
@@ -9,40 +7,10 @@ Prototype 1 gives filmmakers control over both the sounds they generate and how 
 ## User flow
 
 1. **Start a scene.** Upload a short MP4 and describe the setting, action, and intended feeling, or choose **Try the sample scene** for a key-free walkthrough.
-2. **Choose tracks.** Review the suggested ambience, action/Foley, and music, user can select multiple tracks to compose a final audio generation. 
+2. **Choose tracks.** Choose the ambience, Foley, and music tracks you want to bring into the workspace.
 3. **Direct one sound.** Under **Scene & mood**, adjust tone from dark to bright and energy from still to driven. Select a track, edit its prompt and intensity, and audition a demo take. To try a different direction, regenerate just that track. Earlier takes stay in the library.
 4. **Edit against the picture.** Play the timeline, solo or mute tracks, adjust volume, trim a clip, and add fades. Organize takes in mood bins and use your preferred take in the mix.
 5. **Save or export.** Save locally to revisit the edit. Download a selected clip or full mix as WAV or MP3. With uploaded footage, export an MP4 to review the mix against the picture.
-
-## Prototype
-
-**Live app:** https://prototype-1-annie-and-lana.streamlit.app/
-
-The public app runs on free Streamlit Community Cloud and works independently
-of Lana's laptop. Anyone with the link can explore it without signing in.
-Free Community Cloud apps may sleep when idle and can be woken by a visitor.
-
-The deployment source is [Lana's fork](https://github.com/lanado4/scenesound-annie-lana),
-branch `prototype-1-annie-and-lana`, entry file `prototype_app.py`. Streamlit
-requires repository admin access, so the deployment uses Lana's fork while team
-work continues in `selinah66/scenesound`. Future team-branch updates need to be
-synced to the deployment fork to appear on this hosted link.
-
-Hosting is free; optional Stable Audio generation requires a separate valid API
-key and provider credits. Demo mode works without a key. Hosting does not add
-shared-project synchronization: project data and generated takes remain local
-to each visitor's browser, as described below.
-
-## Run
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m streamlit run prototype_app.py
-```
-
-Run these commands from the repository root. To open the shared MVP, run `python -m streamlit run app.py`.
 
 ## Screenshots
 
@@ -75,8 +43,6 @@ Lana used a trimmed excerpt from Annie’s short film as the visual reference fo
 | [Editor backend](scene_editor/backend.py) and [audio client](mvp/audio.py) | Validate requests, track pending jobs, and associate a completed take with the settings used to request it. |
 | [Timeline editor](scene_editor/frontend/editor.js) and [media export](scene_editor/frontend/media-export.js) | Apply track edits and mix controls in the browser, synchronize playback with footage, and encode the output. |
 
-
-
 ## Known limitations
 
 - Scene and mood suggestions use the written description. The prototype does not analyze video frames. Suggested tracks can miss a specific cue or include a sound the filmmaker explicitly excluded; review them before opening the workspace.
@@ -102,3 +68,27 @@ Browser storage is not a backup. Export important work before clearing browser
 data or switching computers. This class prototype is not a deployed shared
 project service.
 
+## Shared MVP and course concepts
+
+To explore the original single-prompt workflow, run `python -m streamlit run app.py` from the same environment. Enter a scene, choose a mood, audio type and duration, then select **Find sound ideas**. Pick any useful references, build the prompt, and edit or download it. The bundled test audio lets you try playback without using credits.
+
+The MVP fits TF-IDF vectors to written sound references, filters by audio type, and ranks matches using cosine similarity. Its CSV stores a unique ID, audio type and description for each reference. The prompt builder combines the scene with the references the filmmaker selects. Prototype 1 extends this workflow with a mood map and independent track prompts. [Reference collection](data/sound_descriptions.csv) · [Retrieval code](mvp/nlp.py) · [Prompt builder](mvp/prompts.py) · [Class code reference](class_code_reference.md)
+
+### Team responsibilities and prototype directions
+
+| Member | Responsibility |
+| --- | --- |
+| 1 | Review and finish preprocessing and TF-IDF retrieval; curate the sound-description CSV. |
+| 2 | Improve prompt construction and check that users can review and edit the prompt before generation. |
+| 3 | Connect Stable Audio: submit requests, track generation IDs, check completion with a timeout, and retrieve audio. |
+| 4 | Add playback and download; preserve audio in session state without triggering another generation. |
+| 5 | Integrate the functions into Streamlit and check functionality on desktop and mobile browsers. |
+| 6 | Design the UI/UX with Member 5, lead usability testing, deploy the website, and create the QR code. |
+
+The team explored three creative decisions: Pair 1 directs individual sounds before generation, Pair 2 explores revising a take after feedback, and Pair 3 compares two soundtracks against the same footage.
+
+### Validation and audio credit
+
+Run `python -m unittest discover -s tests -v` to exercise the provider contract and editor backend with mocked requests. The **Example Run** above documents Lana’s separate Stable Audio run.
+
+The MVP test music is *Echoes* by Scott Buckley, promoted by Chosic and licensed under Creative Commons Attribution 4.0. [Artist](https://www.scottbuckley.com.au/) · [Chosic](https://www.chosic.com/free-music/all/) · [License](https://creativecommons.org/licenses/by/4.0/)
