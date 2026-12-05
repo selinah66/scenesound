@@ -69,6 +69,28 @@ Use retrieval and prompt construction without credentials, or load the bundled s
 
 The interface follows a guided sequence: **Describe → Retrieve → Review prompt → Generate → Preview and download**. Users review both references and prompt text before making a generation request. The sample-audio route allows exploration without generation credits.
 
+### Interface screenshots
+
+These desktop captures show the working shared MVP. The selected images document three distinct stages: tracking a request, reviewing completed audio, and previewing it with footage.
+
+### Figure 1. Generation status and request recovery
+
+After submission, the interface confirms that the request is pending and provides **Check generation status** to retrieve the existing job. The expanded help panel explains that **Forget pending request** removes local tracking without cancelling generation on Stability AI’s servers. The prompt excerpt above shows the scene, mood, duration, and selected sound reference.
+
+![MVP pending generation with status checking, request-recovery controls, and an excerpt of the editable prompt](screenshots/mvp/01-generation-status.webp)
+
+### Figure 2. Completed audio, playback, and download
+
+The completed result appears with an audio player and its requested 10-second length. Users can download the audio or choose **Preview with this audio** to hear it with their footage. **Try sample audio (no API call)** provides an alternative for exploring playback without a new generation.
+
+![MVP completed audio player with download, video-preview, and sample-audio controls](screenshots/mvp/02-completed-audio.webp)
+
+### Figure 3. Video preview and export
+
+The uploaded nighttime clip is displayed in a combined video preview with a **Download video preview** button. The supplied 68-second test preview uses the bundled sample music. It demonstrates preview assembly separately from the 10-second generated audio; see the Examples section below.
+
+![MVP combined nighttime video preview with a video download button and sample-audio option](screenshots/mvp/03-video-preview.webp)
+
 ## 5. Architecture and technical approach
 
 Streamlit coordinates the user interface and session state. Local Python modules retrieve text references and construct a prompt. The Stable Audio integration handles generation, and FFmpeg assembles audio/video previews.
@@ -122,10 +144,12 @@ All paths below are relative to the repository root.
 | `data/sound_descriptions.csv` | Text descriptions used for reference retrieval. |
 | `requirements.txt` | Python dependencies and version constraints. |
 | `packages.txt` | System packages for the Streamlit Community Cloud deployment, including FFmpeg. |
+| `screenshots/mvp/` | Labeled MVP interface screenshots embedded in this README. |
+| `Examples/` | Prompt, generated result, sample music, and video test assets from the demo session. |
 
 ### Data and provenance
 
-The reference CSV contains **text descriptions**, not recorded sounds or training data for Stable Audio. Its required fields are:
+The reference CSV contains **text descriptions**. Its required fields are:
 
 | Column | Content |
 | --- | --- |
@@ -209,7 +233,7 @@ Share the actual HTTPS URL printed by Cloudflare. Both processes must stay runni
 
 A public instance with a working API key may let visitors spend the configured credits. Use sample audio and an instance without a live generation key for a no-spend demonstration.
 
-For a persistent website, deploy the root `app.py` to a Python host that supports Streamlit and FFmpeg, install the repository dependencies, and configure secrets on that host. Verify the actual deployed URL before sharing it or generating a QR code. No public deployment URL is supplied in this README.
+For a persistent website, deploy the root `app.py` to a Python host that supports Streamlit and FFmpeg, install the repository dependencies, and configure secrets on that host. The hosted MVP is linked at the top of this README: [Open SceneSound](https://scenesound-usc-tac459.streamlit.app/). Check current availability before a demonstration or sharing a QR code.
 
 ## 9. MVP ownership and prototype development
 
@@ -243,9 +267,6 @@ These links use the branch names that point to the prototype source code.
 - **Temporary state:** session state is not a permanent project database. Download work before ending the session or restarting the server.
 - **External generation:** access depends on a valid key, credits, provider availability, and generation time. A failed request or forgotten generation ID does not establish whether the provider cancelled or refunded it.
 - **Media dependencies:** local and hosted video export require FFmpeg and compatible media. Rendering can use significant host resources.
-- **Deployment and mobile:** this README does not verify an always-available public link or complete mobile-browser compatibility.
-
-Keep routine uploads and generated media out of Git. Include only deliberately selected examples with appropriate permission and attribution.
 
 ## 11. Verification and troubleshooting
 
@@ -259,6 +280,33 @@ Keep routine uploads and generated media out of Git. Include only deliberately s
 | Generation is pending | Check the existing job’s status rather than clicking Generate again. |
 | Preview export fails | Confirm `ffmpeg -version` works and try a short, compatible MP4. |
 | Another person cannot open the link | Share the active public HTTPS address, not localhost. Confirm the app and tunnel are running. |
+
+## 12. Examples: files from the demo session
+
+The [`Examples/`](Examples/) folder collects the prompt, generated audio, sample audio, and video test files supplied from one MVP demonstration session. They document both the live-generation route and the sample-audio/preview route.
+
+The saved prompt describes **a rainy city alley at night with distant traffic**, with a **Tense** mood and a **10-second** target duration. It includes a selected reference mentioning steady rain and dripping water, and asks for a cohesive environmental soundscape without added music or intelligible speech unless requested.
+
+| File | What it contains | What it demonstrates |
+| --- | --- | --- |
+| [`scenesound_prompt.txt`](Examples/scenesound_prompt.txt) | The downloaded editable prompt, including the scene, mood, requested duration, selected reference, and constraints. | Local NLP reference selection and prompt construction before generation. |
+| [`scenesound_generated.mp3`](Examples/scenesound_generated.mp3) | The Stable Audio result supplied by the team for this run: approximately 10 seconds, stereo, 44.1 kHz. | A saved generated result that reviewers can play without making another API request. |
+| [`scenesound_test.mp3`](Examples/scenesound_test.mp3) | The existing sample recording **“Echoes” by Scott Buckley**, approximately 6 minutes 4 seconds. It is not generated from the saved prompt. | Sample playback and downloads without an API call. |
+| [`scenesound_test_preview.mp4`](Examples/scenesound_test_preview.mp4) | Approximately 68 seconds of nighttime city-intersection footage at 1920 × 1080, combined with the sample music from `scenesound_test.mp3`. | FFmpeg preview assembly and MP4 export using the test-audio route. This file does not contain the 10-second generated result. |
+| [`preview-demo.mp4`](Examples/preview-demo.mp4) | A 10-second, 320 × 180 synthetic color-pattern video with an audio track. | A small technical demonstration asset, distinct from the uploaded movie scene and its exported preview. |
+
+**How the files relate:** the prompt and generated MP3 belong to the generation route. The sample MP3 and 68-second test preview belong to the sample-audio route. The color-pattern MP4 is a separate technical demo asset included with the session files.
+
+### Sample-music attribution
+
+The credit below applies to `scenesound_test.mp3` and its use in `scenesound_test_preview.mp4`:
+
+Echoes by Scott Buckley | www.scottbuckley.com.au  
+Music promoted by https://www.chosic.com/free-music/all/  
+Creative Commons CC BY 4.0  
+https://creativecommons.org/licenses/by/4.0/
+
+Retain the original footage’s source and any required attribution when redistributing the video example. The supplied media metadata does not identify that source.
 
 ## References
 

@@ -1,339 +1,139 @@
-# SceneSound Design System v1.0
+# SceneSound — Visual Design and Interface Specification
 
-Hand-off for Codex. Build the SceneSound UI from this document, `tokens.css`, and the existing prototype `SceneSound-editor.html` (the source of truth for the metal wordmark).
+**Scope:** shared MVP branding and interface design, with reusable guidance for the three prototypes.
 
-**Direction:** clean, calm, future-metallic. White page, deep ink text, restrained colour. The liquid-metal wordmark is the one expressive moment on a page; everything else stays quiet so it can shine.
+## Purpose and implementation status
 
-**Locked decisions**
+SceneSound uses a light interface with a metallic wordmark, dark rounded buttons, blue selection accents, and softly tinted panels. The visual hierarchy keeps the scene brief and creative controls prominent while making generation status and downloads easy to find.
 
-| Decision | Value |
-|---|---|
-| Title font | Michroma (400 only) |
-| Text font | Manrope |
-| Mono font | IBM Plex Mono |
-| Palette | Pearl Blue |
-| Metal wordmark | Colour mix 0.9 · Flow 0.35 · Fluidity 1 · Melt 1 |
-| Page background | White `#ffffff` (light theme only in v1) |
+This document records the original design direction and its application to the MVP. Specifications below are design targets, not a claim that every component, font, animation, breakpoint, or accessibility criterion has been implemented or independently verified.
 
----
+| Status | What it covers |
+| --- | --- |
+| Visible in supplied captures | Metallic SceneSound branding, white background, tinted panels, rounded controls, scene inputs, generation status, media players, and download actions. |
+| Original design targets | Typography roles, palette, spacing, responsive layouts, interactive states, and accessibility behavior. |
+| Requires code or browser verification | Exact token use, font loading, shader implementation, keyboard behavior, mobile breakpoints, contrast across all states, and reduced-motion support. |
 
-## 1. Rules for the implementer
+## Reference interface capture
 
-1. All values come from `tokens.css`. No hard-coded colours, sizes, radii or durations in components.
-2. Do not rewrite the metal effect. Port the shader and pointer logic from `SceneSound-editor.html` into a reusable `MetalWordmark` component (section 7).
-3. The metal gradient is decoration. Never put text on it, never use it as a button fill or page background.
-4. Michroma is for the wordmark, H1 and H2 only. Never for body text, buttons, labels or anything under 20px.
-5. Semantic HTML first (`button`, `a`, `nav`, `main`, `label`). No clickable `div`s.
-6. Every interactive element needs visible hover, focus, active and disabled states.
+![SceneSound desktop design reference showing the metallic wordmark, scene-direction inputs, and beginning of the picture-monitor panel](studio-desktop.webp)
 
----
+**Figure 1. Desktop design reference.** The supplied capture shows the visual identity and an earlier arrangement of scene and video controls. Current MVP screenshots in the main README document the generation and preview workflow. Labels and layout may differ between versions; this reference is not a claim that the current app matches every detail.
 
-## 2. Colour
+## User experience principles
 
-### Core palette (Pearl Blue)
+1. **Keep the creative task clear.** Ask users to describe the sound they want and review the prompt before generation.
+2. **Show progress and preserve work.** Distinguish pending requests, completed audio, and errors. Keep the last completed result available while a new request is pending.
+3. **Make generation deliberate.** Use a clearly labeled generation action and explain that previews and downloads reuse existing audio.
+4. **Keep status understandable.** Combine text with icons and color; do not rely on color alone.
+5. **Support simple exploration.** Provide sample playback so users can try the interface without generation credits.
 
-| Token | Hex | Use | Contrast |
-|---|---|---|---|
-| `--color-bg` | `#ffffff` | Page background | n/a |
-| `--color-surface` | `#f5f7fc` | Cards, panels, tags, inputs on white | n/a |
-| `--color-ink` | `#0f1222` | Headings, body text, primary button | 18.6:1 on bg |
-| `--color-muted` | `#5b6075` | Secondary text, placeholders, captions | 6.2:1 on bg, 5.8:1 on surface |
-| `--color-line` | `#e4e7f1` | Decorative dividers and card borders only | 1.2:1, never the only cue |
-| `--color-line-strong` | `#838aa1` | Form control borders | 3.4:1 on bg, 3.2:1 on surface |
-| `--color-accent` | `#4563f2` | Links, focus ring, progress, selection | 4.9:1 on bg, 4.5:1 on surface |
-| `--color-accent-ink` | `#2f49c9` | Small accent text on tinted backgrounds | 7.2:1 on bg |
+## Color and branding
 
-### Status
+The original palette is **Pearl Blue**, with a white page and deep ink text. Where `tokens.css` is part of the implementation, use its shared values to keep components consistent.
 
-| Role | Text/icon | Background | Contrast |
-|---|---|---|---|
-| Success | `#117a3d` | `#e8f6ee` | 5.4:1 on white, 4.9:1 on tint |
-| Error | `#b3261e` | `#fdecea` | 6.5:1 on white, 5.7:1 on tint |
-| Warning | `#8a5300` | `#fff4e0` | 6.3:1 on white, 5.8:1 on tint |
+| Role | Original value | Intended use |
+| --- | --- | --- |
+| Background | `#ffffff` | Main page. |
+| Surface | `#f5f7fc` | Cards, groups, and supporting panels. |
+| Ink | `#0f1222` | Primary text and primary button fill. |
+| Muted text | `#5b6075` | Secondary explanations and captions. |
+| Decorative line | `#e4e7f1` | Dividers and nonessential borders. |
+| Strong line | `#838aa1` | Visible form-control boundaries. |
+| Accent | `#4563f2` | Focus, selection, progress, and links. |
+| Accent text | `#2f49c9` | Small accent text on light surfaces. |
+| Success | `#117a3d` on `#e8f6ee` | Completion and confirmation. |
+| Error | `#b3261e` on `#fdecea` | Failed actions and validation. |
+| Warning | `#8a5300` on `#fff4e0` | Cost or recovery explanations. |
 
-Status is never colour alone: always pair with an icon and a text message.
+The decorative metal gradient uses blue `#4563f2`, pink `#ef73b4`, pale cyan `#8fdfff`, and white. Reserve it primarily for branding and small accents. Use solid, readable surfaces behind instructions and controls.
 
-### Metal gradient
+These values are specifications. Contrast must be measured against the actual rendered backgrounds, opacity, font size, and control states before claiming accessibility compliance.
 
-`#4563f2` 0% → `#ef73b4` 25% → `#8fdfff` 58% → `#ffffff` 100%
+## Typography
 
-- **Allowed:** the wordmark, the 3px hairline on top of cards, icon chips, album or cover art, the logo dot, thin divider bars.
-- **Not allowed:** behind text, button fills, page or section backgrounds, borders thicker than 3px.
-- Max two gradient areas visible per screen besides the wordmark.
+| Role | Original typeface target | Guidance |
+| --- | --- | --- |
+| Display and wordmark | Michroma, regular | Use sparingly for branding and short display headings. Do not synthesize a bold weight. |
+| Interface and body | Manrope | Use readable weights for instructions, labels, navigation, and buttons. |
+| Technical labels | IBM Plex Mono | Use sparingly for small labels, durations, and technical metadata. |
 
----
+Body text should remain approximately 16–17 px, with comfortable line spacing. Input text should be at least 16 px on mobile. Prefer short headings and visible labels rather than shrinking text to force a fit. Supply readable fallback fonts if custom fonts fail to load.
 
-## 3. Typography
+The Streamlit implementation may use framework typography where custom styling cannot reliably apply. Describe such differences as implementation choices rather than assuming the target typefaces are active everywhere.
 
-### Families and roles
+## Layout and responsive behavior
 
-| Role | Family | Weights | Used for |
-|---|---|---|---|
-| Display | Michroma | 400 | Wordmark, H1, H2, CTA band title |
-| Text | Manrope | 400, 500, 600, 700, 800 | Everything else: H3 and below, body, buttons, nav, inputs |
-| Mono | IBM Plex Mono | 400, 500 | Kicker labels, tags, timestamps, BPM, captions with numbers |
+| Area | Design target |
+| --- | --- |
+| Content width | Center the main content; original container target is approximately 1120 px. |
+| Page padding | Approximately 24 px on desktop and 16 px on small screens. |
+| Panels | Group related actions in light surfaces with clear headings and rounded corners. |
+| Desktop controls | Place related settings side by side when labels remain readable. |
+| Mobile controls | Stack fields and media vertically; retain clear reading and action order. |
+| Spacing | Use a consistent scale based on 4 px, with more space between stages than within a field group. |
+| Media | Keep players within the content width and preserve the footage’s aspect ratio. |
 
-### Scale
+Original responsive reference points are approximately 480, 760, 1024, and 1280 px. These guide layout review; they are not evidence that every width has been tested. Keep the website usable at narrow phone widths without horizontal scrolling.
 
-| Style | Font | Size | Weight | Line height | Tracking |
-|---|---|---|---|---|---|
-| H1 | Michroma | `clamp(32px, 5vw, 56px)` | 400 | 1.15 | +0.005em |
-| H2 | Michroma | `clamp(22px, 3vw, 34px)` | 400 | 1.25 | +0.005em |
-| H3 | Manrope | `clamp(19px, 2vw, 22px)` | 700 | 1.25 | -0.015em |
-| H4 | Manrope | 17px | 700 | 1.3 | -0.01em |
-| Lead | Manrope | `clamp(18px, 1.6vw, 20px)` | 500 | 1.5 | 0 |
-| Body | Manrope | 17px (16px under 480px) | 400 | 1.6 | 0 |
-| Small | Manrope | 15px | 400 | 1.5 | 0 |
-| Caption | Manrope | 13px | 500 | 1.4 | 0 |
-| Label | IBM Plex Mono | 12px | 500 | 1.3 | +0.08em, uppercase |
-
-### Rules
-
-- Michroma is very wide: keep H1/H2 to roughly 6 words per line. If a title wraps to three lines, shorten the copy before reducing the size.
-- Headings in Michroma are sentence case. Mono labels are uppercase.
-- Body text colour is `--color-ink`; secondary text `--color-muted`. Never lighter than muted.
-- No italics in Michroma. No bold in Michroma (single weight; do not fake it).
+## Components and states
 
----
-
-## 4. Layout
-
-### Line width (measure)
-
-| Context | Width |
-|---|---|
-| Body paragraphs | `max-width: 65ch` (acceptable range 60 to 72ch) |
-| Lead / intro paragraph | `max-width: 620px` |
-| Long-form reading column | `max-width: 680px` |
-| Hero tagline block | `max-width: 640px`, centred |
-| Form | `max-width: 420px` per field group |
-
-### Containers and grid
-
-| Token | Value | Use |
-|---|---|---|
-| `--container` | 1120px | Default sections |
-| `--container-wide` | 1280px | Hero, full-bleed bands |
-| `--page-pad` | 24px (16px under 760px) | Horizontal page padding |
-| Columns | 12 desktop, 8 tablet, 4 mobile | |
-| `--grid-gap` | 24px | Between columns and cards |
-
-### Breakpoints
-
-| Name | Min width | Behaviour |
-|---|---|---|
-| base | 0 | 1 column, 16px padding |
-| sm | 480px | Body text 17px |
-| md | 760px | Nav links appear, 24px padding, 2 to 3 columns |
-| lg | 1024px | Section spacing 88px, split layouts |
-| xl | 1280px | Wide container |
-
-### Spacing
+| Component | Design guidance |
+| --- | --- |
+| Primary button | Dark ink fill, white label, rounded shape; emphasize the main action within a group. |
+| Secondary button | Light or transparent fill, visible boundary, clear text. |
+| Inputs | Persistent labels, readable content, visible boundaries, and helpful guidance. |
+| Panels | Clear heading and consistent padding; avoid decorative complexity around the task. |
+| Status messages | Explain what happened and the next action; pair color with text and, where useful, an icon. |
+| Audio/video players | Keep playback and download actions near the relevant result. |
+| Navigation | Use short labels for actual sections; keep important actions reachable on smaller screens. |
 
-4px base scale: 4, 8, 12, 16, 24, 32, 48, 64, 88, 120.
+Controls should communicate normal, hover, focus, active, disabled, loading, and error states where applicable. Touch targets should aim for at least 44 × 44 px. Disabled actions should have a nearby explanation when their reason is not obvious.
 
-| Use | Value |
-|---|---|
-| Between sections | 88px (64px under 1024, 48px under 760) |
-| Section kicker to title | 14px |
-| Title to lead | 16px |
-| Lead to content | 44px |
-| Card padding | 28px (20px on mobile) |
-| Between related items | 8 to 16px |
+Some controls are native Streamlit widgets. Preserve their semantics and keyboard behavior when applying custom CSS. The original framework-independent component specification is a reference, not a requirement to replace working widgets with custom HTML.
 
----
+## Workflow hierarchy
 
-## 5. Components
+The current shared MVP follows:
 
-### Button
+1. Describe the scene and choose audio settings.
+2. Retrieve and select relevant descriptions.
+3. Build and review the editable prompt.
+4. Generate audio and check the saved request’s status.
+5. Play, preview with footage, and download.
 
-| Property | Value |
-|---|---|
-| Height | 44px default · 36px small (nav only; use 44px on touch devices) · 52px large |
-| Padding | 0 22px (0 16px small, 0 28px large) |
-| Radius | `--radius-full` |
-| Font | Manrope 600, 15px (14px small) |
-| Min width | 96px |
+The comparison prototype adds two alternatives and a selection step. These additional controls belong to that prototype; they are not baseline MVP features.
 
-| Variant | Background | Text | Border |
-|---|---|---|---|
-| Primary | `--color-ink` | `--color-bg` | none |
-| Secondary | transparent | `--color-ink` | 1px `--color-line` |
-| Text link button | none | `--color-accent` | none, underline on hover |
+## Metallic wordmark and motion
 
-States:
-- **Hover:** primary lifts `translateY(-1px)` and gets `--shadow-md`; secondary border becomes `--color-ink`.
-- **Active:** `translateY(0)` and `scale(.98)`.
-- **Focus-visible:** `--focus-ring`.
-- **Disabled:** opacity .4, `cursor: default`, no hover effects.
-- **Loading:** replace label with a 16px spinner, keep width, set `aria-busy`.
-- Max one primary button per section.
+The original design references `SceneSound-editor.html` as the source for a proposed interactive wordmark and `tokens.css` for shared styling. Retain these files if the actual implementation depends on them. Their presence and use were not checked as part of this documentation update.
 
-### Input
+Original wordmark settings were **color mix 0.9**, **flow 0.35**, **fluidity 1**, and **melt 1**. They document the visual exploration and do not establish that the Streamlit version contains the original WebGL shader or pointer interaction. A static asset or simpler rendering can carry the same brand identity.
 
-| Property | Value |
-|---|---|
-| Height | 44px |
-| Radius | `--radius-full` for single-line; `--radius-md` for textarea and select |
-| Border | 1px `--color-line-strong` |
-| Padding | 0 16px |
-| Font | Manrope 400, 16px minimum (prevents mobile zoom) |
-| Placeholder | `--color-muted` |
-
-- Label sits above the field: Manrope 600, 14px, 8px gap.
-- Helper text below: 13px `--color-muted`.
-- Focus: border `--color-accent` plus `--focus-ring`.
-- Error: border `--color-error`, message in `--color-error` with an icon, linked by `aria-describedby`.
-- Never use placeholder as the label.
+If an animated wordmark is implemented, provide readable fallback text, an accessible name, reduced-motion behavior, and sensible rendering limits. Decorative animation should not delay or obstruct the scene workflow. Do not claim these behaviors without checking the implementation.
 
-### Tag / chip
-
-Pill, `--color-surface` fill, 1px `--color-line` border, padding 6px 12px, IBM Plex Mono 12px, `--color-ink` text. Selected: ink border, 2px.
-
-### Card
-
-| Property | Value |
-|---|---|
-| Fill | `--color-surface` |
-| Border | 1px `--color-line` |
-| Radius | `--radius-lg` (20px) |
-| Padding | 28px |
-| Signature | 3px `--gradient-metal` hairline across the top edge |
-| Hover (if clickable) | `translateY(-2px)` + `--shadow-card`, `--duration-2` |
-
-Content order: icon chip (46px, gradient fill, 14px radius) → H3 → body text in muted.
+## Accessibility and usability review
 
-### Navigation
-
-- Height 64px, sticky, `z-index: --z-nav`.
-- Background `rgba(255,255,255,.82)` with `backdrop-filter: saturate(1.6) blur(14px)`; bottom border `--color-line`.
-- Left: logo (12px gradient dot + "SceneSound" in Michroma 14px).
-- Centre: links, Manrope 500 15px, `--color-muted`, hover `--color-ink` on a `--color-surface` pill.
-- Right: one small primary button.
-- Under 760px: links collapse into a menu button (44px target) opening a full-width sheet.
-- Current page link: `--color-ink` with `aria-current="page"`.
+The following are review criteria, not completed certifications:
 
-### Section header
+- Readable text with measured contrast on actual backgrounds.
+- Visible keyboard focus and a logical tab order.
+- Programmatic labels for form fields and meaningful button names.
+- Status/error information conveyed with text, not color alone.
+- Controls usable on touch screens and at narrow widths.
+- No keyboard traps in custom components or embedded media.
+- Meaningful image alternatives and accessible branding.
+- Reduced-motion support for any custom animation.
+- Media controls and download options that remain understandable without autoplay.
 
-Kicker (mono label, muted) → H2 (Michroma) → lead (Manrope, muted, 620px max). Left-aligned by default; hero is centred.
-
-### Player card
-
-Max 380px, `--color-surface`, 1px line, radius 28px, padding 18px, `--shadow-float`. Cover art square with gradient fill and a soft white radial highlight at 28% 22%. Title Manrope 700 20px, artist 15px muted, progress track 4px `--color-line` with `--color-accent` fill, mono timestamps, controls row: previous, play (54px ink circle), next.
-
-### CTA band
+No Lighthouse score or accessibility conformance level is claimed by this document. The supplied screenshots show desktop appearance; mobile and keyboard behavior require live testing.
 
-Max width `container - 48px`, `--color-surface`, radius 28px, padding 56px 40px, centred, 4px gradient hairline on top. Michroma H2 (20 to 30px), muted paragraph, one primary button.
+## Scope and known design limitations
 
-### Footer
+- The current visual direction is light mode; dark mode is outside this specification.
+- Exact consistency across Streamlit widgets and embedded components depends on the implementation and framework version.
+- The supplied desktop reference predates some workflow changes.
+- The original color and font targets should be reconciled with actual code before being described as universally applied.
+- Source footage and sample recordings are demonstration content rather than evidence of automatic video understanding.
 
-Container width, mono 12px uppercase labels in `--color-muted`, links turn ink on hover. Padding 56px top, 40px bottom.
-
----
-
-## 6. Page structure
-
-### Hero (first screen)
-
-1. Metal wordmark, centred, canvas width up to 80% of container.
-2. Tagline block overlaps the bottom 20% of the canvas (negative top margin of `0.2 × canvas height`).
-3. Pill badge (mono) → H-level tagline in Manrope 600 `clamp(24px, 3.2vw, 36px)` → muted paragraph → two buttons (primary + secondary).
-4. Hero top padding 48px, bottom 40px.
-
-### Sections
-
-Order: Hero → Features (3-column cards) → In use (split: text + player card) → CTA band → Footer.
-- Features grid: 3 columns above 900px, 1 column below, gap 20 to 24px.
-- Split layout: `1.1fr / .9fr`, gap 56px, collapses to 1 column below 900px.
-
----
-
-## 7. Metal wordmark spec
-
-Reference implementation: `SceneSound-editor.html` (fragment shader `#fs`, pointer logic in `frame()`). Port as a component, keep the maths unchanged.
-
-### Component API
-
-```
-MetalWordmark {
-  text:       "SceneSound"
-  fontFamily: "Michroma"
-  fontWeight: 400
-  tracking:   0.005          // em
-  stops:      [[0,"#4563f2"],[0.25,"#ef73b4"],[0.58,"#8fdfff"],[1,"#ffffff"]]
-  colorMix:   0.9            // 0 silver chrome → 1 full gradient
-  flow:       0.35           // 0 gradient follows shading → 1 spreads across the word
-  fluidity:   1              // distortion strength multiplier
-  melt:       1              // swelling and merging multiplier
-  theme:      "light"        // "dark" sets rim 0.85 and shadow 0
-}
-```
-
-### Behaviour
-
-| Parameter | Value |
-|---|---|
-| Renderer | WebGL 1, transparent canvas, premultiplied alpha, no antialias |
-| Canvas size | width = container, height = 2.6 × font size; font size = min(80% of width ÷ text width, 190px) |
-| Pixel ratio | cap at 1.5 |
-| Pointer spring | stiffness 58, damping 9 (slightly underdamped) |
-| Trail | 20 points, one every 0.05s, life 1.2s, velocity scale 0.04, clamped to 0.16 × font size |
-| Idle behaviour | After 2.6s without pointer movement, a ghost pointer drifts through the word (x: `0.5 + 0.4 sin(0.55t)`, y: `0.5 + 0.34 sin(0.83t + 1.2) + 0.08 sin(1.9t)`) |
-| Click / tap | Ripple, front speed 3.2 × font size per second, amplitude 0.09 × font size, decays over about 3s |
-| Shadow | Soft drop shadow at 24% opacity on light pages, 0 on dark |
-| Gradient | 256×1 lookup texture built from the stops |
-
-### Fallbacks and accessibility
-
-- No WebGL or shader failure: render the text as a CSS gradient (`background-clip: text`) in Michroma using `--gradient-metal`.
-- `prefers-reduced-motion`: ghost pointer pinned to centre, fluidity halved. Keep the pointer response (it is user-initiated).
-- Canvas has `role="img"` and an `aria-label`; the page still contains a real `<h1>` (visually hidden) with the text.
-- Pause rendering when the canvas is off-screen or the tab is hidden.
-- Wait for the Michroma font to load before building the mask texture; rebuild on resize (debounced 160ms).
-- Use the wordmark once per page, in the hero only.
-
----
-
-## 8. Motion
-
-| Use | Duration | Easing |
-|---|---|---|
-| Hover, press | 150ms | `--ease` |
-| Colour, panel, card lift | 250ms | `--ease` |
-| Page-level transitions | 400ms | `--ease` |
-
-- Animate only `transform`, `opacity`, `box-shadow`, `background-color`, `border-color`.
-- With `prefers-reduced-motion: reduce`, durations collapse to ~0 and lifts are removed.
-
----
-
-## 9. Accessibility checklist
-
-- [ ] Text contrast at least 4.5:1 (body) and 3:1 (large text 24px+, UI borders).
-- [ ] All interactive targets at least 44×44px on touch devices.
-- [ ] Visible focus ring on every interactive element; never remove outlines without replacement.
-- [ ] Keyboard: logical tab order, no traps, Escape closes menus and modals.
-- [ ] Form fields have programmatic labels; errors are announced and not colour alone.
-- [ ] Icon-only buttons have `aria-label`; decorative SVG is `aria-hidden`.
-- [ ] The page has one `h1`, headings in order, landmarks `header`, `nav`, `main`, `footer`.
-- [ ] Layout works from 320px wide with no horizontal scroll.
-- [ ] Reduced-motion preference respected.
-
----
-
-## 10. Acceptance criteria for the build
-
-1. `tokens.css` is imported once and every style references tokens.
-2. Hero shows the metal wordmark with the locked settings and the tagline overlapping its lower edge.
-3. Manrope and IBM Plex Mono render in body, buttons, nav and labels; Michroma appears only in the wordmark, H1, H2 and the logo.
-4. Buttons, inputs, cards, tags, nav, player card, CTA band and footer match section 5, with all states.
-5. Layout holds at 320, 480, 760, 1024 and 1280px widths.
-6. Metal wordmark falls back to a CSS gradient when WebGL is unavailable.
-7. Lighthouse accessibility score of 95 or higher.
-
-## 11. Not defined yet (decide before building)
-
-- Dark theme (a Midnight palette exists in the prototype editor but is not part of v1).
-- Iconography set, illustration and photo style.
-- Modal, toast, dropdown, tabs and table components.
-- Real copy and page list.
+The main MVP README contains the current user flow, architecture, setup, screenshots, example outputs, and media credits. This file supplements it with design rationale and review criteria.

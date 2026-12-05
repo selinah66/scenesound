@@ -1,0 +1,7 @@
+Create a cohesive environmental soundscape. Do not add music or intelligible speech unless the scene explicitly calls for it.
+Scene: A rainy city alley at night with distant traffic.
+Intended mood: Tense.
+Target duration: 10 seconds.
+Use these user-selected sound references as inspiration for texture, ambience, and sound character; do not reproduce them literally unless they fit the scene:
+- A rainy city alley at night with steady rain, distant traffic, and dripping water.
+Keep the result coherent and appropriate to the scene. Preserve the user's stated details and exclusions.
