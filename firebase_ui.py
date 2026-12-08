@@ -1,6 +1,6 @@
 """Account and project sidebar for the SceneSound Streamlit app.
 
-This saves project records, not audio/video or workspace contents.
+Project records persist here; explicit media saving is handled by media_ui.
 """
 
 import streamlit as st
@@ -52,29 +52,43 @@ def _activate_project(project_id):
     st.rerun()
 
 
-def _login_form():
-    st.subheader("Sign in to SceneSound")
-    st.caption("Open your projects and start shaping the sound of your scene.")
-    notice = st.session_state.pop("account_notice", None)
-    if notice:
-        st.info(notice)
-    with st.form("account_login", clear_on_submit=True):
-        email = st.text_input("Email", key="account_email")
-        password = st.text_input("Password", type="password", key="account_password")
-        submitted = st.form_submit_button("Sign in", type="primary")
+def _login_form(slot):
+    # A single replaceable slot prevents the previous form lingering beside the
+    # next screen while Firebase is working. Keep message positions stable too.
+    with slot.container():
+        st.subheader("Sign in to SceneSound")
+        st.caption("Open your projects and start shaping the sound of your scene.")
+        notice_slot = st.empty()
+        notice = st.session_state.pop("account_notice", None)
+        if notice:
+            notice_slot.info(notice)
+        error_slot = st.empty()
+        error = st.session_state.pop("account_login_error", None)
+        if error:
+            error_slot.error(error)
+        with st.form("account_login", clear_on_submit=True):
+            email = st.text_input("Email", key="account_email")
+            password = st.text_input("Password", type="password", key="account_password")
+            submitted = st.form_submit_button("Sign in", type="primary")
+        st.caption("Use an account created in this project's Firebase Authentication console.")
     if submitted:
+        slot.empty()
         try:
-            session = sign_in(email, password)
+            with slot.container():
+                with st.spinner("Signing in…"):
+                    session = sign_in(email, password)
         except BackendError as error:
-            st.error(str(error))
+            st.session_state["account_login_error"] = str(error)
         except Exception:
-            st.error("Sign-in is unavailable. Check the Firebase setup or try again later.")
+            st.session_state["account_login_error"] = (
+                "Sign-in is unavailable. Check the Firebase setup or try again later."
+            )
         else:
             # A new sign-in must never inherit another account's media or widgets.
             st.session_state.clear()
             st.session_state["firebase_session"] = session
-            st.rerun()
-    st.caption("Use an account created in this project's Firebase Authentication console.")
+        slot.empty()
+        st.rerun()
 
 
 def require_workspace():
@@ -83,9 +97,11 @@ def require_workspace():
     Call before rendering upload, generation, playback, or download controls.
     Do not cache this function or any user-specific result.
     """
+    # Reserve/clear the same login location before slow identity verification.
+    login_slot = st.empty()
     session = st.session_state.get("firebase_session")
     if not session:
-        _login_form()
+        _login_form(login_slot)
         st.stop()
 
     try:
@@ -105,10 +121,13 @@ def require_workspace():
             "firebase_session": session,
             "firebase_user_id": claims["uid"],
         })
-        st.rerun()
+        # Fresh logins already cleared all state in _login_form. Continue this
+        # run instead of making the browser perform a second login transition.
+        if previous_user is not None:
+            st.rerun()
 
     with st.sidebar:
-        st.header("Your workspace")
+        st.header("Your Sound Studio")
         st.text(claims.get("email", "Signed in"))
         st.caption("Signing out clears unsaved media and pending-request tracking in this session.")
         if st.button("Log out", key="account_logout"):
@@ -141,8 +160,8 @@ def require_workspace():
         st.divider()
         st.subheader("Projects")
         st.caption(
-            "Project names are saved to your account. Audio, video, and edits "
-            "are not saved to a project yet. Switching projects clears unsaved work."
+            "Project names are saved to your account. Use Save to project for audio "
+            "and video previews. Switching projects clears other unsaved work."
         )
         pending = bool(st.session_state.get("stable_audio_generation_id"))
         if pending:

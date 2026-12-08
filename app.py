@@ -3,8 +3,6 @@
 import streamlit as st
 from pathlib import Path
 from html import escape
-from hashlib import sha256
-from mvp.preview import build_preview
 from mvp.nlp import load_sound_descriptions, retrieve_examples
 from mvp.prompts import build_prompt
 from mvp.audio import (
@@ -14,6 +12,8 @@ from mvp.audio import (
 
 from ui.components import intro, hero, about, features, example_demo, closing, load_styles
 from firebase_ui import require_workspace
+from media_ui import save_audio_button, show_saved_media
+from video_preview_ui import inspect_uploaded_video, show_video_preview
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="SceneSound · Sound studio", page_icon="🎬", layout="wide")
@@ -23,7 +23,7 @@ hero()
 project = require_workspace()
 workspace_key = project["id"]
 st.subheader(f"Project: {project['title']}")
-st.caption("Project records are saved. Current audio, video, and edits remain in this session only.")
+st.caption("Use Save to project to keep audio and video previews. Other unsaved work stays in this session.")
 direction_column, preview_column = st.columns([1.35, 1], gap="medium")
 controls = direction_column.container(key="controls")
 monitor = preview_column.container(key="monitor")
@@ -37,8 +37,11 @@ with monitor:
     section("Video preview", "picture")
     st.caption("Optional: add your footage to preview it with a soundtrack.")
     video = st.file_uploader("Upload a short video (MP4)", type=["mp4"], key=f"{workspace_key}_video")
+    video_bytes = video.getvalue() if video is not None else None
+    video_info = inspect_uploaded_video(video_bytes)
     if video is not None:
         st.video(video)
+        st.caption("Original clip. Load sample audio or generate a soundtrack, then build its preview below.")
     else:
         st.image(str(ROOT / "static/feature-filmstrip.jpg"))
         st.caption("Your video will appear here. You can also try the example below.")
@@ -132,32 +135,10 @@ with st.container(key="prompt_panel"):
     else:
         st.caption("Complete the scene settings above, then choose Build & edit prompt.")
 
-def show_preview(video, audio, source):
-    state_key = f"{source}_preview"
-    identity = (sha256(video.getvalue()).hexdigest(), sha256(audio).hexdigest()) if video is not None else None
-    previous = st.session_state.get(state_key)
-    if previous and previous[0] != identity:
-        del st.session_state[state_key]
-    if video is None:
-        st.caption("Upload an MP4 to preview it with this soundtrack.")
-        return
-    if st.button("Preview with this audio", key=f"build_{source}_preview"):
-        try:
-            with st.spinner("Preparing your video with the selected audio…"):
-                combined = build_preview(video.getvalue(), audio)
-            st.session_state[state_key] = (identity, combined)
-        except ValueError as error:
-            st.error("We couldn’t prepare this video. Try a playable MP4 with H.264 video, then preview again. Your audio is still available.", icon="❗")
-            with st.expander("Preview details"):
-                st.write(str(error))
-    if state_key in st.session_state:
-        preview_bytes = st.session_state[state_key][1]
-        st.video(preview_bytes)
-        st.download_button(
-            "Download video preview", data=preview_bytes,
-            file_name=f"scenesound_{source}_preview.mp4", mime="video/mp4",
-            key=f"download_{source}_preview",
-        )
+def show_preview(video, audio, source, request=None):
+    show_video_preview(
+        video_bytes, audio, project, source, video_info=video_info, request=request,
+    )
 
 
 with st.container(key="soundtrack_panel"):
@@ -268,7 +249,8 @@ with st.container(key="soundtrack_panel"):
             file_name=result["filename"], mime=result["mime"],
         )
 
-        show_preview(video, result["data"], "generated")
+        save_audio_button(project, result, key="save_generated_audio")
+        show_preview(video, result["data"], "generated", request=result)
 
     # Test audio uses a separate state key so it cannot replace generated audio.
     if st.button("Try sample audio (no API call)"):
@@ -290,8 +272,16 @@ with st.container(key="soundtrack_panel"):
             "Download sample audio", data=st.session_state["test_audio_result"],
             file_name="scenesound_test.mp3", mime="audio/mpeg",
         )
+        save_audio_button(
+            project,
+            {"data": st.session_state["test_audio_result"], "filename": "scenesound_test.mp3",
+             "mime": "audio/mpeg", "source": "sample"},
+            key="save_sample_audio", label="Save sample audio to project",
+        )
 
         show_preview(video, st.session_state["test_audio_result"], "test")
+
+show_saved_media(project)
 
 features()
 example_demo(ROOT)
