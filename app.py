@@ -13,12 +13,17 @@ from mvp.audio import (
     fetch_audio_result,)
 
 from ui.components import intro, hero, about, features, example_demo, closing, load_styles
+from firebase_ui import require_workspace
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="SceneSound · Sound studio", page_icon="🎬", layout="wide")
 load_styles(ROOT)
 intro()
 hero()
+project = require_workspace()
+workspace_key = project["id"]
+st.subheader(f"Project: {project['title']}")
+st.caption("Project records are saved. Current audio, video, and edits remain in this session only.")
 direction_column, preview_column = st.columns([1.35, 1], gap="medium")
 controls = direction_column.container(key="controls")
 monitor = preview_column.container(key="monitor")
@@ -31,7 +36,7 @@ def section(title, anchor):
 with monitor:
     section("Video preview", "picture")
     st.caption("Optional: add your footage to preview it with a soundtrack.")
-    video = st.file_uploader("Upload a short video (MP4)", type=["mp4"])
+    video = st.file_uploader("Upload a short video (MP4)", type=["mp4"], key=f"{workspace_key}_video")
     if video is not None:
         st.video(video)
     else:
@@ -43,15 +48,17 @@ with controls:
     section("1. Describe your scene", "scene-direction")
     scene = st.text_area(
         "Scene description",
+        key=f"{workspace_key}_scene",
         value="A rainy city alley at night with distant traffic.",
         help="Describe what happens and the sounds you imagine. For example: rain on pavement with distant traffic.",
     )
     mood_field, type_field = st.columns(2)
-    mood = mood_field.selectbox("Mood", ["Tense", "Calm", "Melancholic", "Joyful", "Urgent"])
+    mood = mood_field.selectbox("Mood", ["Tense", "Calm", "Melancholic", "Joyful", "Urgent"], key=f"{workspace_key}_mood")
     audio_type = type_field.selectbox(
-        "Audio type", ["Ambience", "Sound effect", "Instrumental music"]
+        "Audio type", ["Ambience", "Sound effect", "Instrumental music"],
+        key=f"{workspace_key}_audio_type",
     )
-    duration = st.slider("Audio duration (seconds)", 5, 20, 10)
+    duration = st.slider("Audio duration (seconds)", 5, 20, 10, key=f"{workspace_key}_duration")
     st.caption("Find sound ideas for optional references, or build a prompt directly. Neither step generates audio.")
 
     # Reset retrieval and prompt inputs.
@@ -157,7 +164,7 @@ with st.container(key="soundtrack_panel"):
     section("3. Generate & preview", "soundtrack")
     st.caption("Generate uses your configured Stability API credits. Samples and local video previews do not submit a new generation.")
     if "prompt_draft" in st.session_state:
-        # Member 3 & 4: preserve the existing job until it has been retrieved.
+        # Preserve the existing job until it has been retrieved.
         pending = "stable_audio_generation_id" in st.session_state
         if st.button(
             "Generate audio", type="primary",
@@ -230,7 +237,7 @@ with st.container(key="soundtrack_panel"):
                 st.rerun()
     if "audio_result" not in st.session_state:
         st.caption("Your generated audio will appear here. To explore without an API key, try the bundled sample.")
-    # Member 4: this player remains visible even when no prompt draft is present.
+    # Keep this player visible even when no prompt draft is present.
     if "audio_result" in st.session_state:
         result = st.session_state["audio_result"]
         st.subheader("Last completed audio")
