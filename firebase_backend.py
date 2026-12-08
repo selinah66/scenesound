@@ -135,7 +135,28 @@ def update_display_name(session, display_name):
 
 
 def is_admin(session):
+    """Use for UI visibility; privileged backend actions must call require_admin."""
     return get_profile(session).get("role") == "admin"
+
+
+def require_admin(session):
+    """Return verified identity only if its current Firestore role is admin.
+
+    Call at the start of every privileged backend operation, before reading or
+    changing admin-only data. Roles supplied by widgets/session dictionaries or
+    stale cached UI state are not trusted. Ordinary project owner checks still
+    apply; this function does not automatically grant access to private media.
+    """
+    claims = require_user(session)
+    _, db = _clients()
+    try:
+        snapshot = db.collection("profiles").document(claims["uid"]).get()
+        profile = snapshot.to_dict() if snapshot.exists else None
+    except Exception:
+        raise BackendError("Admin permissions could not be verified. Try again later.") from None
+    if not profile or profile.get("role") != "admin":
+        raise BackendError("Admin access required.")
+    return claims
 
 
 def create_project(session, title):
