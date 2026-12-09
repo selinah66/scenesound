@@ -1,0 +1,175 @@
+"""One durable generation slot per authorized project. Only submit() can start audio."""
+
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+from firebase_admin import firestore
+from google.api_core.exceptions import FailedPrecondition, GoogleAPICallError, NotFound
+
+from cloud_storage import CloudStorageError, save_audio
+from firebase_backend import BackendError, _clients, get_project
+from mvp.generation_usage import daily_limit, daily_ref, utc_day
+from mvp.audio import StableAudioError, fetch_audio_result, start_audio_generation
+
+
+ACTIVE = {"submitting", "pending", "uncertain"}
+
+
+class JobChanged(BackendError):
+    """Another session has already acted on this version of the job."""
+
+
+def read_job(session, project_id):
+    get_project(session, project_id)  # Reverify the signed-in owner.
+    _, db = _clients()
+    ref = db.collection("projects").document(project_id).collection("generation").document("current")
+    return ref.get()
+
+
+def get_attempt(session, project_id, attempt_id):
+    """Owner-checked handoff for version history, prompt revision and comparison."""
+    project = get_project(session, project_id)
+    if not isinstance(attempt_id, str) or len(attempt_id) != 32 or not all(c in "0123456789abcdef" for c in attempt_id):
+        raise BackendError("Choose a valid generation attempt.")
+    _, db = _clients()
+    record = db.collection("generation_attempts").document(attempt_id).get().to_dict() or {}
+    if record.get("project_id") != project_id or record.get("owner_id") != project["owner_id"]:
+        raise BackendError("Generation not found in this project.")
+    return record
+
+
+def _reserve(db, slot, expected_time, job):
+    limit = daily_limit()
+    ledger = daily_ref(db, job["owner_id"], job["day"])
+    attempt = db.collection("generation_attempts").document(job["attempt_id"])
+
+    @firestore.transactional
+    def reserve(tx):
+        current = slot.get(transaction=tx)
+        previous = current.to_dict() or {}
+        if current.update_time != expected_time or previous.get("status") in ACTIVE:
+            raise JobChanged("The generation changed in another session. Reload its status.")
+        usage = ledger.get(transaction=tx).to_dict() or {}
+        if usage.get("used", 0) >= limit:
+            raise BackendError("Your daily generation limit is reached. Your allowance resets at 00:00 UTC.")
+        tx.set(ledger, {"owner_id": job["owner_id"], "day": job["day"],
+                        "used": firestore.Increment(1)}, merge=True)
+        tx.set(slot, job)
+        tx.create(attempt, dict(job, updated_at=firestore.SERVER_TIMESTAMP))
+    reserve(db.transaction())
+
+
+def _write(snapshot, fields):
+    """Commit the current slot, attempt history, and any quota refund together."""
+    _, db = _clients()
+    job = snapshot.to_dict()
+    batch = db.batch()
+    batch.update(snapshot.reference, fields, option=db.write_option(last_update_time=snapshot.update_time))
+    if job.get("day"):  # Before quotas, existing pending slots had no ledger or attempt record.
+        attempt = db.collection("generation_attempts").document(job["attempt_id"])
+        batch.update(attempt, dict(fields, updated_at=firestore.SERVER_TIMESTAMP))
+        if fields.get("charged") is False and job["charged"]:
+            batch.update(daily_ref(db, job["owner_id"], job["day"]), {"used": firestore.Increment(-1)})
+    try:
+        batch.commit()
+    except (FailedPrecondition, NotFound):
+        raise JobChanged("The generation changed in another session. Reload its status.") from None
+
+
+def _current(session, project_id, expected_time):
+    snapshot = read_job(session, project_id)
+    if snapshot.update_time != expected_time:
+        raise JobChanged("Reload the current generation before continuing.")
+    return snapshot
+
+
+def submit(session, project_id, expected_time, prompt, duration, signature, api_key,
+           *, parent_version_id=None, feedback=""):
+    project = get_project(session, project_id)  # Uses require_user and checks the project's owner.
+    _, db = _clients()
+    slot = db.collection("projects").document(project_id).collection("generation").document("current")
+    if not isinstance(feedback, str) or len(feedback) > 10000:
+        raise ValueError("Keep revision feedback under 10,000 characters.")
+    if parent_version_id is not None and (not isinstance(parent_version_id, str) or len(parent_version_id) > 200):
+        raise ValueError("Choose a valid parent version.")
+    job = {
+        "attempt_id": uuid4().hex, "owner_id": project["owner_id"], "project_id": project_id,
+        "day": utc_day(), "charged": True, "status": "submitting",
+        "prompt": prompt, "duration": duration, "signature": list(signature),
+        "feedback": feedback, "parent_version_id": parent_version_id,
+        "started_at": firestore.SERVER_TIMESTAMP, "provider_id": None, "media_id": None,
+        "message": "", "issue": "",
+    }
+    _reserve(db, slot, expected_time, job)
+    reserved = slot.get()
+    current = reserved.to_dict() or {}
+    if current.get("attempt_id") != job["attempt_id"] or current.get("status") != "submitting":
+        raise JobChanged("The generation changed before submission.")
+    try:
+        provider_id = start_audio_generation(prompt, duration, api_key)
+    except (ValueError, StableAudioError) as error:
+        rejected = isinstance(error, ValueError) or getattr(error, "status_code", None) in (
+            400, 401, 402, 403, 404, 413, 422, 429,
+        )
+        _write(reserved, {"status": "failed" if rejected else "uncertain", "message": str(error),
+                          "issue": "Submission rejected" if rejected else "Submission unconfirmed",
+                          "charged": not rejected})
+        return
+    accepted = {"status": "pending", "provider_id": provider_id}
+    try:
+        _write(reserved, accepted)
+    except (GoogleAPICallError, JobChanged):
+        # A lost write acknowledgement is safe to reconcile. Only retry the
+        # database update, and only while we still own this exact reservation.
+        latest = reserved.reference.get()
+        current = latest.to_dict() or {}
+        if current.get("attempt_id") != job["attempt_id"]:
+            raise JobChanged("Another generation is now selected.") from None
+        if current.get("provider_id") == provider_id:
+            return
+        if current.get("status") != "submitting":
+            raise JobChanged("The generation changed in another session.") from None
+        _write(latest, accepted)
+
+
+def check(session, project_id, expected_time, api_key):
+    """Check the reserved provider ID and persist the playable output before completion."""
+    snapshot = _current(session, project_id, expected_time)
+    job = snapshot.to_dict() or {}
+    if job.get("status") != "pending":
+        raise JobChanged("Reload the current generation before checking it.")
+    try:
+        audio = fetch_audio_result(job["provider_id"], api_key)
+    except StableAudioError as error:
+        if error.status_code == 404:
+            _write(snapshot, {"status": "failed", "message": str(error), "issue": "Provider result unavailable"})
+        elif job.get("issue") != "Status check interrupted":
+            _write(snapshot, {"issue": "Status check interrupted"})
+        raise
+    if audio is None:
+        if job.get("issue"):
+            _write(snapshot, {"issue": ""})
+        return None
+    try:
+        media_id = save_audio(session, project_id, audio, prompt=job["prompt"], duration=job["duration"])
+    except CloudStorageError:
+        if job.get("issue") != "Private audio save interrupted":
+            _write(snapshot, {"issue": "Private audio save interrupted"})
+        raise
+    _write(snapshot, {"status": "ready", "media_id": media_id, "issue": ""})
+    return audio
+
+
+def can_forget(job):
+    if job.get("status") == "submitting":
+        # Leave time for the in-flight POST to return its ID. A crashed submitter
+        # stays blocked until the user explicitly acknowledges a possible charge.
+        return job["started_at"] <= datetime.now(timezone.utc) - timedelta(minutes=2)
+    return job.get("status") in ("pending", "uncertain")
+
+
+def forget(session, project_id, expected_time):
+    snapshot = _current(session, project_id, expected_time)
+    if not can_forget(snapshot.to_dict() or {}):
+        raise JobChanged("Reload the job before dismissing it.")
+    _write(snapshot, {"status": "dismissed"})
