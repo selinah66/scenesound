@@ -34,7 +34,7 @@ A process crash after provider acceptance but before its ID reaches Firestore ca
 
 ## Allowance and admin dashboard
 
-Configure `SCENESOUND_DAILY_GENERATION_LIMIT` as an environment variable or a top-level Streamlit secret. The environment variable wins. The provisional default is **1 per user per UTC calendar day**. Set a higher number for repeated live iterations. Zero disables new submissions while existing jobs remain retrievable. The team can change the allowance without editing code.
+Configure `SCENESOUND_DAILY_GENERATION_LIMIT` as an environment variable or a top-level Streamlit secret. The environment variable wins. The default is **4 per user per UTC calendar day**. Set a higher number for repeated live iterations. Zero disables new submissions while existing jobs remain retrievable. The team can change the allowance without editing code.
 
 A confirmed submission rejection releases the slot. Accepted jobs, ambiguous submissions, and accepted jobs whose results later expire continue to count. Status checks, bundled demos, cache hits and downloads consume zero slots. These counters measure app usage rather than provider billing.
 

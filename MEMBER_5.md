@@ -12,7 +12,7 @@
 - **Connect revisions to the previous take.** The current form creates standalone takes. To connect revisions, pass the reviewed prompt, duration, user feedback, and previous version ID to the [generation control](generation_ui.py). Only the **Generate audio** button should submit a request. If submission times out, show its saved status before offering another attempt.
 - **Look up generation records.** Use `attempt_id` to look up the generation record, `provider_id` to check progress with Stable Audio, and `media_id` to open the saved MP3.
 - **Preview the selected mix.** Pass the selected version’s final mixed audio to the [preview control](video_preview_ui.py) so the exported MP4 includes the user’s edits.
-- **Set the demo allowance.** Set `SCENESOUND_DAILY_GENERATION_LIMIT` for the demo. The current default is one generation per user per UTC calendar day.
+- **Set the demo allowance.** Set `SCENESOUND_DAILY_GENERATION_LIMIT` for the demo. The current default is four generations per user per UTC calendar day.
 
 ## What still needs a live check
 

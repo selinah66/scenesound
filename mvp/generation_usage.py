@@ -9,15 +9,18 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 import firebase_backend as backend
 
 
+DEFAULT_DAILY_GENERATION_LIMIT = 4
+
+
 def daily_limit():
-    """A deployment setting. One slot is the provisional local QA default."""
+    """Allow a deployment to override the daily allowance."""
     value = os.environ.get("SCENESOUND_DAILY_GENERATION_LIMIT")
     if value is None:
         import streamlit as st
         try:
-            value = st.secrets.get("SCENESOUND_DAILY_GENERATION_LIMIT", 1)
+            value = st.secrets.get("SCENESOUND_DAILY_GENERATION_LIMIT", DEFAULT_DAILY_GENERATION_LIMIT)
         except FileNotFoundError:
-            value = 1
+            value = DEFAULT_DAILY_GENERATION_LIMIT
     try:
         limit = int(str(value))
         if limit < 0:
