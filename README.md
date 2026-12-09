@@ -1,6 +1,6 @@
 # SceneSound — Shared MVP
 
-**Final integration:** [Generation recovery, daily limits, admin dashboard, preview caching and QA](docs/member-5-handoff.md).
+For the final integration, start with [Annie’s Member 5 contribution](MEMBER_5.md). See the [technical handoff](docs/member-5-handoff.md) for APIs, Firestore records and QA steps.
 
 **TAC 459 · Applied Natural Language Processing and Generative AI · Team project**
 
