@@ -1,24 +1,24 @@
-# Annie’s contribution · Generation, usage and admin
+# Soundtrack generation handoff
 
-I built the part of SceneSound that keeps track of a generation from the moment a user clicks **Generate audio** until they can reopen the finished soundtrack. The MVP already had a Stable Audio client and an FFmpeg renderer. I connected those to Selina’s account, project and private-media backend so a user can leave a project, come back, and pick up the same request.
+## What I built
 
-## What changed for users and admins
+- **Recoverable generation.** I connected Stable Audio requests to the signed-in user’s project in Firestore. A double-click submits one request. If the user refreshes, they can reopen the project, check the same request, and play or download the MP3 when it’s ready. [Generation code](mvp/generation_jobs.py)
+- **Usage limits.** I added a daily allowance shared across each user’s projects. A confirmed rejection releases the slot. A request that may have reached Stable Audio still counts. Checking status, playing audio, downloading, and building previews use no additional slots. [Usage code](mvp/generation_usage.py)
+- **Admin dashboard.** I added **Show generation dashboard** to the admin sidebar so the team can see daily usage, how long jobs have been waiting, and recent failures. Each report checks the signed-in user’s admin role. [Dashboard code](admin_generation_ui.py)
+- **Preview caching.** I connected the existing FFmpeg renderer to private project storage. Reopening a preview reuses the saved MP4. Changing the footage, soundtrack, volume, or fade builds a new preview. [Preview code](mvp/preview_cache.py)
 
-| When someone… | What this branch does | Code to review |
-| --- | --- | --- |
-| Clicks **Generate audio** twice or refreshes mid-generation | Reserves one attempt in Firestore before calling Stable Audio. Reopening the project restores the pending job. **Check generation status** uses its saved provider ID. | [Job lifecycle](mvp/generation_jobs.py) and [studio controls](generation_ui.py) |
-| Generates from two projects on the same account | Checks the user’s daily allowance and reserves a slot in the same transaction as the job. Two tabs competing for the last slot can start only one generation. | [Quota policy and usage records](mvp/generation_usage.py) |
-| Needs to investigate a long wait or a failed attempt | An app admin can open **Show generation dashboard** in the sidebar to see waiting times, daily usage and recent outcomes. The backend checks the current admin role each time it reads the report. | [Dashboard](admin_generation_ui.py) and [report query](mvp/generation_usage.py) |
-| Previews the same footage and edited audio again | Reuses the private MP4 for that project. Changing the footage, mix, volume or fade produces a different cache key. | [Preview cache](mvp/preview_cache.py) and [preview controls](video_preview_ui.py) |
+## What to do next
 
-## What teammates need when integrating
+- **Cici and Jamie:** The current form creates standalone takes. To connect revisions, pass the reviewed prompt, duration, user feedback, and previous version ID to the [generation control](generation_ui.py). Only the **Generate audio** button should submit a request. If submission times out, show its saved status before offering another attempt.
+- **Selina:** Use `attempt_id` to look up the generation record, `provider_id` to check progress with Stable Audio, and `media_id` to open the saved MP3.
+- **Lana:** Pass the selected version’s final mixed audio to the [preview control](video_preview_ui.py) so the exported MP4 includes the user’s edits.
+- **Beamlak:** Set `SCENESOUND_DAILY_GENERATION_LIMIT` for the demo. The current default is one generation per user per UTC calendar day.
 
-- **Cici and Jamie — prompt revisions.** Pass the final edited prompt, duration, feedback and parent version ID into the generation control. The current studio form creates standalone takes. Only an explicit **Generate** action should call `submit`. If a submission times out before the provider returns an ID, show the uncertain state. Automatically resending could spend credits twice.
-- **Selina and Lana — saved versions and edits.** Keep the app’s `attempt_id`, Stable Audio’s `provider_id`, and the saved file’s `media_id` distinct. Use the attempt to trace the request, the provider ID to check progress, and the media ID to open the private result. Pass the final mixed audio bytes to the preview control so the filmmaker hears the selected edit.
-- **Beamlak — release settings and tests.** The provisional allowance is **one generation per user per UTC day**, shared across that user’s projects. Set `SCENESOUND_DAILY_GENERATION_LIMIT` for the demo. A confirmed submission rejection frees the slot. An uncertain submission continues to count. Checking status, playing, downloading and building a video preview do not spend another slot.
+## What still needs a live check
 
-## How to review my part
+All 39 automated tests passed locally with Firebase emulators, simulated Stable Audio responses, and real FFmpeg rendering. On the deployed app, use a dedicated test project to verify these two flows:
 
-In a dedicated SceneSound test project, build a prompt, generate once, refresh the page, and reopen the same project. Choose **Check generation status**, then play and download the MP3. The attempt and provider IDs should stay the same, and usage should increase only once. Use a designated SceneSound app-admin account to inspect the attempt from the dashboard.
+1. Generate one soundtrack with Stable Audio, refresh, and reopen the project. Check that the same attempt completes, the MP3 plays and downloads, and usage increases only once.
+2. Open the dashboard as a test admin. Verify that a regular client cannot open it or access another user’s saved media. Remove the test admin role and confirm that dashboard access ends when the report is refreshed.
 
-Before branch publication, **39 automated tests passed locally** using Firebase emulators, simulated Stable Audio responses and real FFmpeg rendering. Hosted client/admin access, role revocation, private playback and a real provider generation still need a recorded check on the team deployment. The [technical handoff](docs/member-5-handoff.md) includes exact function signatures, Firestore paths and test commands. The [Firebase backend handoff](BACKEND_HANDOFF.md) covers account roles and private storage setup.
+[Function signatures, Firestore paths, and test commands](docs/member-5-handoff.md) · [Firebase setup and role checks](BACKEND_HANDOFF.md)
