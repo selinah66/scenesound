@@ -1,7 +1,7 @@
 /* Design tokens are embedded before this file; no static CSS import needed. */
 :root { --card-pad:24px; }
 .stApp,[data-testid=stAppViewContainer]{background:var(--color-bg);color:var(--color-ink);font-family:var(--font-text)}
-[data-testid=stHeader]{display:none}
+[data-testid=stHeader]{background:transparent}
 [data-testid=stMainBlockContainer]{max-width:var(--container-wide);padding:24px var(--page-pad) 48px;margin:auto}
 .stApp :is(h1,h2,h3,p,a,label,input,textarea,button,summary){font-family:var(--font-text)}
 .stApp :is(h1,h2,h3){color:var(--color-ink);overflow-wrap:anywhere}
@@ -61,10 +61,19 @@
 .about-section{border-top:1px solid var(--color-line);padding-top:28px}.about-section p{max-width:75ch;color:var(--color-muted)}.about-section p+p{margin-top:12px}
 footer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:36px 0 8px;color:var(--color-muted);font-size:14px}
 .visually-hidden{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.st-key-comparison_panel{padding:var(--card-pad);border:1px solid var(--color-line);border-radius:var(--radius-lg);margin-top:24px;min-width:0}
+.st-key-comparison_cards [data-testid=stColumn]{background:var(--color-surface);border:1px solid var(--color-line);border-radius:var(--radius-md);padding:16px;min-width:0}
+.st-key-comparison_panel audio{width:100%;max-width:100%}
+.st-key-comparison_panel [data-testid=stMultiSelect]{min-width:0}
 @media(max-width:860px){
 .stApp [data-testid=stHorizontalBlock]:has(.st-key-controls){flex-direction:column;gap:0}
 .stApp [data-testid=stColumn]:has(:is(.st-key-controls,.st-key-monitor)){width:100%;flex:1 1 100%}
 .features{grid-template-columns:1fr}.nav-links{display:none}.mobile-menu{display:block}}
+@media(max-width:640px){
+.st-key-comparison_cards [data-testid=stHorizontalBlock]{flex-direction:column}
+.st-key-comparison_cards [data-testid=stColumn]{width:100%;flex:1 1 100%}
+.st-key-comparison_panel{padding:16px}
+}
 @media(max-width:480px){
 :root{--card-pad:16px}[data-testid=stMainBlockContainer]{padding:16px 16px 32px}
 .site-header nav{gap:8px}.site-header .logo{font-size:16px;gap:6px}.site-header .button{padding:9px 12px;font-size:12px;min-height:44px}
