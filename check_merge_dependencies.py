@@ -5,6 +5,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 REQUIRED = {
+    'studio_pages/__init__.py': [],
+    'studio_pages/home.py': ['render'],
+    'studio_pages/scene.py': ['render'],
+    'studio_pages/generate.py': ['render'],
+    'studio_pages/preview.py': ['render'],
+    'studio_pages/edit.py': ['render', 'result_actions'],
+    'studio_pages/compare.py': ['render'],
+    'studio_pages/revisions.py': ['history', 'remember_version', 'complete_revision', 'begin_prompt_edit', 'render'],
+    'ui/components.py': ['intro', 'hero', 'closing', 'load_styles'],
     'mvp/mood.py': ['suggest_mood_from_scene'],
     'mvp/prompts.py': ['INTENSITY_LEVELS', 'analyze_scene_direction', 'build_prompt', 'resolve_mood_text', 'validate_prompt'],
     'mvp/iteration.py': ['INTENSITY_OPTIONS', 'PACING_OPTIONS', 'REFINEMENT_TAGS', 'TONE_OPTIONS',
@@ -17,7 +26,7 @@ REQUIRED = {
 EDITED = ['app.py', 'generation_ui.py', 'studio_state.py', 'studio_pages/scene.py',
           'studio_pages/generate.py', 'studio_pages/revisions.py']
 errors = []
-for name in [*EDITED, *REQUIRED]:
+for name in dict.fromkeys([*EDITED, *REQUIRED]):
     path = ROOT / name
     if not path.is_file():
         errors.append(f'Missing {name}; retain or merge the original branch file.')
@@ -50,6 +59,14 @@ for name in [*EDITED, *REQUIRED]:
             accepted = {arg.arg for arg in [*submit.args.posonlyargs, *submit.args.args, *submit.args.kwonlyargs]}
             if not {'parent_version_id', 'feedback'} <= accepted:
                 errors.append('mvp/generation_jobs.py: submit must accept parent_version_id and feedback from the feature branch.')
+    if name == 'ui/components.py':
+        functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+        for label in ('intro', 'hero', 'closing'):
+            function = functions.get(label)
+            if function and function.args.kwarg is None:
+                accepted = {arg.arg for arg in [*function.args.args, *function.args.kwonlyargs]}
+                if 'paged' not in accepted:
+                    errors.append(f'ui/components.py: {label} must accept paged; copy the matching UI compatibility update.')
 if errors:
     print('Resolve these before launching:')
     for error in errors:
