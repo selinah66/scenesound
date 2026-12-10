@@ -37,8 +37,6 @@ def _log_out():
 
 def _activate_project(project_id):
     """Start a clean workspace without carrying another project's media."""
-    if st.session_state.get("stable_audio_generation_id"):
-        raise BackendError("Retrieve or forget the pending request before switching projects.")
     session = st.session_state["firebase_session"]
     # Recheck ownership on the server before changing the active project.
     project = get_project(session, project_id)
@@ -129,7 +127,7 @@ def require_workspace():
     with st.sidebar:
         st.header("Your Sound Studio")
         st.text(claims.get("email", "Signed in"))
-        st.caption("Signing out clears unsaved media and pending-request tracking in this session.")
+        st.caption("Sign back in and reopen a project to resume its generation.")
         if st.button("Log out", key="account_logout"):
             _log_out()
 
@@ -139,6 +137,11 @@ def require_workspace():
         except Exception:
             st.error("Your account or projects could not be loaded. Try again shortly.")
             st.stop()
+
+        if profile.get("role") == "admin":
+            st.checkbox("Show generation dashboard", key="show_generation_admin")
+        else:
+            st.session_state.pop("show_generation_admin", None)
 
         with st.expander("Profile"):
             st.caption(f"Role: {profile.get('role', 'client')}")
@@ -160,13 +163,9 @@ def require_workspace():
         st.divider()
         st.subheader("Projects")
         st.caption(
-            "Project names are saved to your account. Use Save to project for audio "
-            "and video previews. Switching projects clears other unsaved work."
+            "Generations and built previews are saved. Use Save to project for sample audio. "
+            "Switching projects clears other unsaved work."
         )
-        pending = bool(st.session_state.get("stable_audio_generation_id"))
-        if pending:
-            st.info("Retrieve or forget the pending audio request before creating or switching projects.")
-
         projects.sort(key=lambda row: (row.get("title", "").casefold(), row["id"]))
         lookup = {project["id"]: project for project in projects}
         project_ids = list(lookup)
@@ -176,11 +175,11 @@ def require_workspace():
                 "Choose a project", options=project_ids,
                 index=project_ids.index(active_id) if active_id in project_ids else 0,
                 format_func=lambda key: f"{lookup[key].get('title', 'Untitled')} · {key[:6]}",
-                key="account_project_choice", disabled=pending,
+                key="account_project_choice",
             )
             if st.button(
                 "Open project", key="account_open_project",
-                disabled=pending or selected_id == active_id,
+                disabled=selected_id == active_id,
             ):
                 try:
                     _activate_project(selected_id)
@@ -192,8 +191,8 @@ def require_workspace():
             st.caption("Create your first project below.")
 
         with st.form("account_create_project", clear_on_submit=True):
-            title = st.text_input("New project name", max_chars=120, disabled=pending)
-            create = st.form_submit_button("Create project", disabled=pending)
+            title = st.text_input("New project name", max_chars=120)
+            create = st.form_submit_button("Create project")
         if create:
             try:
                 project_id = create_project(session, title)
@@ -202,6 +201,11 @@ def require_workspace():
                 st.error(str(error))
             except Exception:
                 st.error("The project could not be created or opened. Check your project list before retrying.")
+
+    if profile.get("role") == "admin" and st.session_state.get("show_generation_admin"):
+        from admin_generation_ui import show_generation_dashboard
+        show_generation_dashboard(session)
+        st.stop()
 
     active_id = st.session_state.get("active_project_id")
     if not active_id:
