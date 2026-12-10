@@ -5,6 +5,7 @@ import math
 
 import streamlit as st
 
+from audio_playback import play_audio
 from cloud_storage import list_media, load_media, save_audio, update_audio_metadata
 from audio_metadata import version_metadata
 from comparison_state import workspace, remember_version, preview_identity, choose_version
@@ -44,7 +45,7 @@ def save_choice(session, project_id, version):
     return media_id
 
 
-def show_comparison(project, video_bytes=None):
+def show_comparison(project, video_bytes=None, *, allow_demo=True):
     state = workspace(st.session_state, project["id"])
     with st.container(key="comparison_panel"):
         st.html('<h2 id="compare">Compare &amp; export</h2>')
@@ -99,7 +100,7 @@ def show_comparison(project, video_bytes=None):
                     remember_version(state, {"data": upload.getvalue(), "filename": upload.name,
                         "mime": mime[Path(upload.name).suffix.lower()], "source": "uploaded"})
 
-        if st.button("Try comparison demo · no credits", key="comparison_demo"):
+        if allow_demo and st.button("Try comparison demo · no credits", key="comparison_demo"):
             try:
                 demo_video = (ROOT / "examples/demo_video.mp4").read_bytes()
                 demos = [(ROOT / f"examples/demo_audio_{label}.m4a").read_bytes() for label in "AB"]
@@ -109,7 +110,8 @@ def show_comparison(project, video_bytes=None):
                 state["demo_video"] = demo_video
             except OSError:
                 st.error("Demo media is missing. Add your own clip and soundtracks instead.")
-        st.caption("The demo uses Prototype 3’s prerecorded clip and two saved tracks; it adds to your tray without replacing your work.")
+        if allow_demo:
+            st.caption("The demo uses prerecorded audio and adds to your tray without replacing your work.")
 
         versions = state["versions"]
         if not versions:
@@ -136,7 +138,7 @@ def show_comparison(project, video_bytes=None):
                         version = versions[i]
                         st.subheader(f"{letter} · {version['name']}")
                         st.caption(f"{version['mood']} · {version.get('source', 'saved audio')}")
-                        st.audio(version["data"], format=version["mime"])
+                        play_audio(version)
                         with st.expander(f"Details & name · {letter}"):
                             version["name"] = st.text_input("Version name", value=version["name"], key=f"version_name_{i}", max_chars=100)
                             st.write(version.get("prompt") or "No saved prompt for this audio.")
@@ -146,7 +148,7 @@ def show_comparison(project, video_bytes=None):
                                 st.write("Revision request:", version["feedback"])
                             st.caption("To keep a name change, select this version below and choose Save choice to project.")
 
-        clip = video_bytes or state.get("demo_video")
+        clip = video_bytes or (state.get("demo_video") if allow_demo else None)
         previews = {}
         if clip:
             try:
