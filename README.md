@@ -1,58 +1,56 @@
-# SceneSound — Soundtrack creation and comparison
+# SceneSound — Create a soundtrack for your scene
 
 **TAC 459 · Applied Natural Language Processing and Generative AI · Team project**
 
-SceneSound helps filmmakers describe a scene, draft an editable audio prompt, generate a soundtrack, and compare alternatives against the same footage. It combines the team's Python NLP retrieval code, Stable Audio, Firebase accounts and private project storage, and a Streamlit web interface.
+SceneSound turns a written scene description into an editable audio prompt, generates a soundtrack with Stable Audio, and combines it with a video for preview and export. Soundtrack editing and version comparison are optional tools.
 
-SceneSound is a student application using Stability AI's API. Filmmakers select the final audio and remain responsible for synchronization and production mixing.
-
-- **Website:** [Open SceneSound](https://scenesound-usc-tac459.streamlit.app/) — team-provided deployment link; availability has not been reverified for this update.
+- **Website:** [SceneSound](https://scenesound-usc-tac459.streamlit.app/) — team-provided deployment; current availability must be checked before the demo.
 - **Repository:** [selinah66/scenesound](https://github.com/selinah66/scenesound)
-- **Entry point:** repository-root `app.py`
+- **Entry point:** `app.py`
 - **Run:** `python -m streamlit run app.py`
-- **Low-cost demo:** sign in and use bundled sample/comparison media without submitting a generation.
 
-## Current capabilities
+## Pages and user flow
 
-| Area | Implemented behavior |
+| Page | What users do |
 | --- | --- |
-| Accounts and projects | Sign in/out, edit a display name, and create/open projects owned by the signed-in account. |
-| Local NLP | Retrieve optional text references using preprocessing, TF-IDF and cosine similarity across 52 descriptions. This does not train the audio model. |
-| Prompt construction | Build, edit and download a prompt from the scene, mood, audio type, duration and selected references. |
-| Audio generation | Submit an explicit Stable Audio request, check its saved job, and retrieve the MP3. New requests are blocked while a project has an active job. |
-| Recovery and limits | Persist job state in Firestore and enforce a per-user daily generation allowance across projects. |
-| Private saved media | Save/reopen audio and video previews through owner-checked server functions. |
-| Version details | New generations retain mood, a default version name, provider/attempt IDs, and revision details when supplied. Save a comparison choice to keep its edited name. |
-| Video previews | Build an MP4 with soundtrack volume, ending fade and optional original-audio mixing. Matching main-preview renders can reuse the private project cache. |
-| Comparison | Load/upload alternatives, filter by recorded mood, inspect up to four versions, switch soundtracks at the same video position, and save a preferred version. |
-| Admin reporting | App admins can view generation usage and job activity; admin status does not grant access to another user's private media. |
+| **Home** | Explore features and watch an example video with a prerecorded soundtrack. No sign-in or project lookup is required. |
+| **1 · Describe scene** | Enter scene, mood, audio type and length. Optionally retrieve text references. Create and review an editable prompt. |
+| **2 · Generate audio** | Submit/check a generation, play and download the audio, or select existing saved/uploaded audio. |
+| **3 · Preview & export** | Upload footage or choose Use example video, select a soundtrack, combine audio + video and download the final MP4. |
+| **Optional: Soundtrack editor** | Trim/fade/layer clips, adjust volume, mute/solo and mood bins. Save a mix version, preview it with video or download audio. |
+| **Optional: Compare versions** | Hear alternatives against the same scene and download the selected audio or combined-video preview. |
 
-**Revision integration:** the generation backend accepts a reviewed prompt, revision feedback and a parent-version ID. The active revision interface must pass those values to the shared generation control. This package updates persistence; keep any newer prompting, custom-mood and editing features in your current `app.py`.
+The main flow is **Describe → Generate audio → Preview & export**. Features appear on Home, not below each studio page. Separate prompt-review pages, prompt downloads and the old sample-music buttons have been removed from the main interface.
 
-## User flow
+Sign in when entering a studio page. Use the shared sidebar to create/open an owned project or retrieve Saved project files. The written description drives audio generation; footage is not automatically analyzed.
 
-1. **Sign in** using an account provisioned in this project's Firebase Authentication console.
-2. **Create or open a project** from the sidebar. On a phone, open the sidebar first.
-3. Optionally **upload an MP4**. Describe the scene and select mood, audio type and duration.
-4. Select **Find sound ideas** for optional references, then **Build & edit prompt**. Review all text before generating.
-5. Select **Generate audio**, then **Check generation status**. Check the existing request again if it is still pending. Completed audio is saved privately before the job is marked ready.
-6. Play/download the audio or build a video preview. Main-preview settings control volume, fade and whether to retain the clip's original sound.
-7. In **Compare & choose**, load project soundtracks, upload alternatives or use **Try comparison demo · no credits**. Select versions and build comparison previews.
-8. Edit a version's name under **Details & name**, choose it under **Which soundtrack fits best?**, then select **Save choice to project**. Reopen project soundtracks later to restore the saved name, mood and available revision details.
+### Scene settings and prompt review
 
-The written description drives generation; uploaded video is used for previewing. Downloaded audio contains the original soundtrack. Main-preview mix settings apply to the exported video.
+Scene settings are grouped in a form. Dragging the duration slider does not rerun the app or call a model. Choose Create prompt to apply the settings; the page scrolls to its editor. Rebuilding replaces manual prompt edits. The final reviewed text is kept when navigating to Generate audio.
 
-### Demo without generation credits
+TF-IDF/cosine similarity retrieves optional references from 52 text descriptions. This local NLP code demonstrates class concepts; it is not audio-model training or semantic understanding. Users must review matches and exclusions.
 
-Firebase configuration, a valid account and an opened project are still required. Only the Stability generation key is optional for this route.
+### Audio and video
 
-- **Try sample audio (no API call):** play/download existing music, save it, or preview it with an uploaded clip.
-- **Try comparison demo · no credits:** add a saved ten-second clip and two prerecorded tracks to the comparison workspace. Build previews and switch A/B.
-- Playing, downloading, saving and previewing do not submit a new generation. Firebase storage/network usage may still apply.
+Previewing combines two inputs: **a chosen audio file and a chosen video clip**. Choose Combine audio + video to render one MP4 with sound. Download final video exports that render. This does not submit another AI request.
 
-## Setup and local launch
+The example footage by itself is silent. Home instead shows `static/home-demo.mp4`, a locally assembled example with a real audio track. Use example video on Preview & export selects the original footage for combining with the user's chosen soundtrack.
 
-Use Python 3.11 or 3.12. Open Terminal in the repository folder containing `app.py` and `requirements.txt`.
+Main playback and the editor prepare complete 44.1-kHz stereo PCM WAV previews locally using FFmpeg. The editor embeds those audio bytes rather than relying on temporary audio URLs. Its PCM decoder avoids native AAC codec dependence, and uploaded files can fall back to server conversion. Audio-only downloads retain the original file, except for deliberately rendered editor mixes.
+
+Audio playback previews and the editor use up to the first **30 seconds**. Original audio downloads retain the complete source. Native playback controls have a larger, higher-contrast grey/black treatment. Browser/system mute and volume settings still apply.
+
+### Editing and saved versions
+
+Save version retains a completed mix in the current session and makes it available for preview/download below the editor. Save WAV to project persists it privately. Add to comparison sends it to the comparison tray. The editor's Export menu also prepares audio-only or combined MP4 downloads.
+
+Saved audio can retain `mood`, `version_name`, `feedback`, `parent_version_id`, `generation_id` and `attempt_id`. Choose Save choice to project to persist an edited comparison name. Updates preserve the saved-media ID and private storage path. Older files with no metadata remain readable; missing historical details cannot be inferred.
+
+Scene inputs, reviewed prompts and uploaded footage are separated from temporary widget state. The editor remains mounted across private studio pages and pauses while hidden. Home, logout, project switching, full reloads and the admin-only screen can end an unsaved browser timeline. Save important mixes privately or download them first.
+
+## Local setup
+
+Use Python 3.11 or 3.12. From the repository root:
 
 ```bash
 python3 -m venv .venv
@@ -60,30 +58,21 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-For Windows PowerShell, activate with `.venv\Scripts\Activate.ps1` instead.
+On Windows, activate with `.venv\Scripts\Activate.ps1`. Install FFmpeg and verify `ffmpeg -version` and `ffprobe -version`; on macOS with Homebrew, `brew install ffmpeg` provides both. The hosted app uses the existing `packages.txt`.
 
-Install FFmpeg and ensure both commands work:
-
-```bash
-ffmpeg -version
-ffprobe -version
-```
-
-On macOS with Homebrew, use `brew install ffmpeg` if needed. The hosted app uses `packages.txt` to request the system package.
-
-Configure secrets as described below, then launch:
+Configure private secrets, then launch:
 
 ```bash
 python -m streamlit run app.py
 ```
 
-Open the local URL printed in Terminal. For later sessions, activate the same environment and rerun the launch command. Run from the repository root to preserve package imports and asset paths.
+No new Python package is required for this UI/audio update.
 
 ## Firebase and API configuration
 
-The deployment owner must enable Firebase Email/Password Authentication, Firestore and a private Storage bucket. The service account needs appropriate Firestore and bucket object permissions. See [backend setup and role checks](BACKEND_HANDOFF.md) for the existing project configuration and access model.
+Home is public. Studio features require configured Firebase Email/Password Authentication, Firestore and a private Storage bucket. Users are provisioned in Firebase Authentication; there is no self-registration interface.
 
-Create local `.streamlit/secrets.toml`, or enter these settings in Streamlit Community Cloud's secret settings. These are placeholders only:
+Create `.streamlit/secrets.toml` locally or enter the equivalent host secrets. These are placeholders only:
 
 ```toml
 STABILITY_API_KEY = "YOUR_STABILITY_KEY"
@@ -91,135 +80,69 @@ SCENESOUND_DAILY_GENERATION_LIMIT = 4
 
 [firebase]
 web_api_key = "YOUR_FIREBASE_WEB_API_KEY"
-storage_bucket = "YOUR_EXACT_BUCKET_NAME_WITHOUT_GS_PREFIX"
+storage_bucket = "YOUR_BUCKET_NAME_WITHOUT_GS_PREFIX"
 service_account_json = '''PASTE_THE_ENTIRE_SERVICE_ACCOUNT_JSON_HERE'''
 ```
 
-Keep top-level settings above `[firebase]`. Use one `[firebase]` table. Paste service-account JSON inside the triple single quotes; the bucket setting is a name, not a `gs://` URL. Restart Streamlit after changing local secrets.
+Keep top-level settings above `[firebase]`. The privileged service account stays server-side and needs appropriate Firestore and bucket permissions. Bucket IAM/direct-client rules remain private. App admins are assigned by a trusted operator through the profile role; application roles do not grant Cloud Console access or another user's private media.
 
-Create demo users through Firebase Authentication; the app has no self-service registration or password-reset interface. On first sign-in, a profile is created with role `client`. A trusted project operator may assign role `admin` in `profiles/{uid}` for the demo admin account. Application roles are separate from Firebase Console/IAM permissions.
+Never commit or ZIP real credentials. Keep `.streamlit/secrets.toml`, environments, uploads, generated outputs, caches and Git internals out of handoff archives.
 
-Keep service-account credentials server-side, Storage IAM non-public and direct-client access restricted. Firebase Admin SDK access relies on the Python identity and ownership checks. Never put real keys, passwords or tokens in Git, screenshots, examples or ZIP handoffs.
+## Architecture and file map
 
-## Architecture and technical decisions
+Streamlit routes public Home separately from authenticated studio pages. The server verifies identity and project ownership before protected operations. Firestore stores project/media metadata, job progress and usage; Cloud Storage holds private media bytes. Stable Audio is called only through an explicit generation action. FFmpeg handles local audio conversion and video rendering.
 
-```mermaid
-flowchart TD
-    UI["Streamlit interface"] --> AUTH["Verified account and owned project"]
-    AUTH --> NLP["TF-IDF references and editable prompt"]
-    NLP --> JOB["Firestore job and quota reservation"]
-    JOB --> API["Stable Audio API"]
-    API --> MEDIA["Private audio and version details"]
-    MEDIA --> COMP["Comparison and preferred version"]
-    MEDIA --> VIDEO["FFmpeg video preview and cache"]
-```
-
-- **NLP:** `mvp/nlp.py` normalizes text and retrieves references by lexical similarity. `mvp/prompts.py` builds an editable template; it is not an LLM call.
-- **Generation:** the Stable Audio request is separate from prompt construction. Status checks retrieve the reserved provider ID and do not repeat submission. The local retrieval and prompt-template functions do not call a separate language-model API.
-- **Persistence:** Firestore stores accounts' app profiles, projects, jobs, usage and media metadata. Cloud Storage holds media bytes behind owner-checked server functions.
-- **Version details:** `audio_metadata.py` defines allowed fields. Descriptive updates preserve the media ID and object path. Older records without details remain readable; unavailable mood/lineage cannot be reconstructed automatically.
-- **Previews:** FFmpeg renders media locally on the server. The main preview uses persistent private caching; comparison previews currently use session-local caching and their own full-volume replacement mix.
-
-See [installing version details and connecting revisions](docs/audio-version-details.md) for the changed files, a no-generation test, and the teammate integration example.
-
-| File or folder | Responsibility |
+| File/folder | Responsibility |
 | --- | --- |
-| `app.py` | Shared Streamlit entry point and integration of the studio sections. |
-| `firebase_backend.py`, `firebase_ui.py` | Identity verification, roles, owned projects and account/project UI. |
-| `cloud_storage.py`, `media_ui.py` | Private media storage, metadata updates, saved-file loading and controls. |
-| `audio_metadata.py` | Validation and shared naming of audio-version details. |
-| `mvp/nlp.py`, `mvp/prompts.py` | Local retrieval and prompt construction. |
-| `mvp/audio.py`, `generation_ui.py` | Provider request/status functions and explicit generation controls. |
-| `mvp/generation_jobs.py`, `mvp/generation_usage.py` | Recoverable jobs, attempt history, daily limits and guarded reports. |
-| `admin_generation_ui.py` | Read-only generation dashboard. |
-| `scene_preview.py`, `video_preview_ui.py`, `mvp/preview_cache.py` | FFmpeg rendering, main-preview controls and private preview cache. |
-| `comparison_state.py`, `comparison_ui.py`, `prototype3_comparison/` | Version tray, comparison controls and custom switching player. |
-| `ui/`, `static/` | Styling, page components and static assets. |
-| `data/` | Retrieval descriptions and bundled sample music. |
-| `examples/`, `screenshots/` | Saved demo media and documented UI captures. |
-| `tests/`, `test_firebase_backend.py`, `test_audio_metadata.py` | Provider, UI, emulator, authorization and metadata regression checks. |
-| `archive/` | Earlier application code; not the deployed entry point. |
-| `requirements.txt`, `packages.txt` | Python dependencies and hosted system packages. |
+| `app.py`, `studio_pages/`, `studio_state.py` | Public/private routing, three main steps, optional tools and persistent session inputs. |
+| `audio_catalog.py`, `audio_playback.py`, `media_audio.py` | Audio selection, session-only playback caching and bounded WAV preparation. |
+| `mvp/nlp.py`, `mvp/prompts.py` | Local text retrieval and editable prompt construction. |
+| `generation_ui.py`, `mvp/audio.py`, `mvp/generation_jobs.py`, `mvp/generation_usage.py` | Explicit requests, durable jobs, quota reservation and operational reporting. |
+| `firebase_backend.py`, `firebase_ui.py` | Accounts, roles, owned projects and session cleanup. |
+| `cloud_storage.py`, `media_ui.py`, `audio_metadata.py` | Owner-checked file persistence, saved metadata and library controls. |
+| `scene_preview.py`, `video_preview_ui.py`, `mvp/preview_cache.py` | Combined MP4 generation, mix settings and private preview cache. |
+| `editing_workspace/` | Existing multitrack editor, PCM decoding, conversion fallback, version/save/compare/export actions. |
+| `comparison_ui.py`, `comparison_state.py`, `prototype3_comparison/` | Version selection, switching player and selected exports. |
+| `ui/`, `static/`, `examples/`, `screenshots/` | Branding, complete frontend assets, demonstration media and earlier UI evidence. |
+| `docs/studio-flow-update.md` | Installation, changed files and acceptance checks for this update. |
 
-## Generation limits and recovery
+The API continues to accept parent-version IDs and feedback, but the uploaded main did not include a complete feedback-to-new-generation interface. This update fixes flow/playback and retains that integration contract.
 
-- The default allowance is **four generations per user per UTC day**, shared across projects. An environment variable or top-level secret named `SCENESOUND_DAILY_GENERATION_LIMIT` changes it; the environment variable wins.
-- One active job is allowed per project. Confirmed submission rejections release the app slot. Accepted or uncertain submissions continue to count. These counters are not provider billing statements.
-- If checking fails, keep the job and check the same request later. Refreshing or reopening a project does not automatically submit again.
-- **Forget pending request** stops tracking; it does not cancel a provider generation or establish a refund. A new request may incur another charge. An unconfirmed submitting reservation cannot be dismissed during its first two minutes.
-- Login sessions expire and require signing in again. Saved audio and job records persist; unsaved prompt edits, uploads and comparison-tray state do not.
+## Generation recovery and usage
 
-See [generation infrastructure handoff](docs/member-5-handoff.md) and [contribution summary](MEMBER_5.md) for the record schema and emulator instructions.
+The default allowance is four generations per user per UTC day across projects. Set `SCENESOUND_DAILY_GENERATION_LIMIT` in the environment or top-level secrets to change it; the environment wins. One active generation is allowed per project. Confirmed submission rejection releases the app slot; accepted/uncertain submissions continue to count. App usage is not a billing statement.
+
+Refresh/reopen a project to check its saved request. Forget pending request stops tracking, not provider execution or charges. New requests are explicit and may incur another charge. Main preview output can reuse a private cache. Admin reporting remains guarded by the server's current role check.
 
 ## Screenshots
 
-These captures document the earlier shared MVP. They demonstrate the core workflow; their layout/button wording may differ from the merged final interface and they do not show the new metadata fields.
+These captures document the earlier shared MVP. The latest Home/three-step flow and optional editor differ from these historical screenshots.
 
-**Figure 1. Pending generation and request recovery.** The request is tracked separately from retrieval and prompt construction.
+**Figure 1. Generation status and recovery.**
 
-![Pending generation and recovery controls](screenshots/01-generation-status.webp)
+![Pending generation and recovery](screenshots/01-generation-status.webp)
 
-**Figure 2. Completed audio, playback and downloads.** A saved ten-second generated result can be played and downloaded.
+**Figure 2. Completed audio, playback and download.**
 
-![Completed generated audio and download controls](screenshots/02-completed-audio.webp)
+![Completed generated audio](screenshots/02-completed-audio.webp)
 
-**Figure 3. Combined video preview and export.** This earlier capture uses the bundled sample music with the nighttime footage; it is separate from the ten-second generated result.
+**Figure 3. Combined video preview and export.**
 
-![Nighttime scene with a combined audio/video preview](screenshots/03-video-preview.webp)
+![Nighttime scene with audio/video preview](screenshots/03-video-preview.webp)
 
-## Testing and known limitations
-
-Run the dependency-free authorization and metadata checks from the repository root:
+## Testing and limits
 
 ```bash
-python -m unittest -v test_firebase_backend.py test_audio_metadata.py
+python -m unittest -v test_firebase_backend.py test_audio_metadata.py test_studio_pages.py test_audio_reliability.py
 ```
 
-With the application dependencies installed, provider tests use mocked requests:
+All **47 local checks** passed, covering authorization, metadata, routing/forms, audio selection, real FFmpeg MP3/AAC conversion, a non-silent home example and JavaScript PCM decoding with native AAC disabled. Python and JavaScript syntax checks passed. Node/FFmpeg checks skip when those tools are absent. Routing tests substitute the Streamlit boundary; they are not an end-to-end browser or live Firebase test.
 
-```bash
-python -m unittest discover -s tests -p test_audio.py -v
-```
+No live credentials or paid generation were used. Streamlit/Firebase packages could not be installed in this environment and Chromium could not launch. Verify playback, scrolling, player contrast and mobile layout in the real app before presentation.
 
-For the complete suite, install `pytest` as a development dependency and run:
+Current limits: the editor and playback preparation are limited to 30 seconds; generation length in the main form is 5–20 seconds. Saved-file lists are bounded without full pagination. A user's unsaved multitrack timeline is session-only. FFmpeg conversion/rendering can take time. Some source-code branches and historical handoffs describe earlier checkpoints; their reported test counts are separate from these checks. The inherited Gemini workflow references a missing script and remains a separate cleanup task.
 
-```bash
-python -m pip install pytest
-python -m pytest -q tests test_firebase_backend.py test_audio_metadata.py
-```
-
-Firebase integration cases require the local emulators and loopback environment variables described in the [generation handoff](docs/member-5-handoff.md). Skipped emulator tests do not verify live Firebase. Test the hosted URL separately with designated client/admin accounts before presentation; save/reopen and permission checks can use sample media without spending generation credits.
-
-**Verification provenance:** the team previously reported successful hosted sample playback and local Firebase/media flows. In the uploaded-main review, 32 Python files passed syntax checks, 14 offline authorization tests passed, and local retrieval, prompt, comparison-state and actual FFmpeg-render checks passed. After this metadata update, all 27 offline authorization/metadata checks and Python syntax checks passed. No live Firebase operations, hosted-site verification or paid generation were performed for this update. Older handoff test counts refer to those authors' environments, not this update.
-
-Current limits:
-
-- TF-IDF matches vocabulary, can miss synonyms and does not reliably understand negation. Users must review references and exclusions.
-- Video content is not automatically analyzed; no automatic cue synchronization or multitrack editing timeline is provided.
-- New generation length is 5–20 seconds in the main form. Video previews use the first 1–30 seconds, limited by clip length. Short soundtracks are padded with silence.
-- Main-preview mix settings do not currently carry into comparison previews. Comparison uses full soundtrack volume and replaces the original sound.
-- Revision metadata is stored when supplied; this update does not implement the feedback/revision form or a custom-mood control.
-- The comparison tray and unsubmitted name edits are session-only. Use **Save choice to project** to persist a name, then reload saved project soundtracks to restore it. Older media may have no mood or revision details.
-- Saved-file lists show a bounded page, up to 50 records by default, without full pagination. Deletion and automated cleanup are not implemented.
-- Audio uploads are limited to 25 MB; video previews to 100 MB. The uploader may accept a larger MP4 before preview validation rejects it.
-- External services and media rendering can fail or be slow. Keep downloaded demo outputs and a recorded demonstration available.
-- The inherited `.github/workflows/gemini.yml` refers to a missing `generate.py`; replacing it with offline pull-request checks remains a separate task.
-
-## Deployment and team collaboration
-
-Deploy repository-root `app.py` on Streamlit Community Cloud with the existing `requirements.txt`, `packages.txt`, and private host secrets. Share the deployed HTTPS link through a QR code and test it on a phone. The local `localhost` URL is only for the computer running the server.
-
-Keep the shared MVP and three prototype histories accessible for course review:
-
-| Prototype | Exploration | Source branch |
-| --- | --- | --- |
-| Prompting | Custom mood, prompt enhancement and clarification. | [Annie and Lana](https://github.com/selinah66/scenesound/tree/prototype-1-annie-and-lana) |
-| Iteration | Feedback after playback and a revised generation. | [Cici and Beamlak](https://github.com/selinah66/scenesound/tree/prototype-2-cici-and-beamlak) |
-| Comparison | Alternative soundtracks against the same scene. | [Selina and Jamie](https://github.com/selinah66/scenesound/tree/prototype-3-selina-and-jamie) |
-
-Use feature branches and pull requests. This README describes the integrated code in this package; prototype links and the deployment are supplied project references, not independently verified live services.
-
-For ZIP handoffs, exclude virtual environments, Git internals, caches, routine uploads/outputs, and real secret files. Provide configuration placeholders instead. Do not upload the original full local folder without checking its contents.
+For a no-credit check: enter an existing project, upload/open saved audio on Generate audio, choose the example video on Preview & export, combine/download it, then test the optional tools. Home's example can also be watched without signing in.
 
 ## Demo assets and attribution
 
@@ -253,6 +176,8 @@ Retain the original footage’s source and any required attribution when redistr
 - [scikit-learn: TfidfVectorizer](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html)
 - [scikit-learn: cosine similarity](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html)
 - [Streamlit: file uploader](https://docs.streamlit.io/develop/api-reference/widgets/st.file_uploader)
+- [Streamlit: native page navigation](https://docs.streamlit.io/develop/api-reference/navigation/st.navigation)
+- [Streamlit: widgets across pages](https://docs.streamlit.io/develop/concepts/multipage-apps/widgets)
 - [Streamlit: session state](https://docs.streamlit.io/develop/api-reference/caching-and-state/st.session_state)
 - [Streamlit: audio playback](https://docs.streamlit.io/develop/api-reference/media/st.audio)
 - [Streamlit: download button](https://docs.streamlit.io/develop/api-reference/widgets/st.download_button)

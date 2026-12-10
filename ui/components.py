@@ -53,7 +53,7 @@ def intro(*, paged=False):
 
 
 def hero(*, paged=False):
-    steps = (['Scene &amp; prompt', 'Generate', 'Edit', 'Compare &amp; export'] if paged else
+    steps = (['Describe', 'Generate audio', 'Preview &amp; export'] if paged else
              ['Describe', 'Review prompt', 'Generate', 'Edit', 'Compare &amp; choose'])
     workflow = ''.join(f'<li><span>{i}</span>{label}</li>' for i, label in enumerate(steps, 1))
     st.html(f'''<section class="hero"><h1 class="visually-hidden">SceneSound</h1>{metal_wordmark()}
@@ -84,7 +84,7 @@ def features():
     <article class="feature-card"><div class="feature-visual wave-art"><img src="{wave}" alt="Waveform of the sample soundtrack"></div>
     <h3>Generate audio</h3><p>Turn the reviewed prompt into a soundtrack you can play and download.</p></article>
     <article class="feature-card"><div class="feature-visual film-art"><img src="{film}" alt="Three frames from the demo clip"></div>
-    <h3>Compare in context</h3><p>Keep versions together, switch soundtracks over the same scene, and save your choice.</p></article>
+    <h3>Preview your scene</h3><p>Combine your soundtrack with uploaded footage or the example video, then download the MP4.</p></article>
     </div></section>''')
 
 

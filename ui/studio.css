@@ -6,7 +6,7 @@
 .st-key-studio_page_actions{padding:16px 0}
 .st-key-studio_page_content h2{margin-top:8px}
 .stApp,[data-testid=stAppViewContainer]{background:var(--color-bg);color:var(--color-ink);font-family:var(--font-text)}
-[data-testid=stHeader]{background:transparent}
+[data-testid=stHeader]{background:var(--color-bg);border-bottom:1px solid var(--color-line)}
 [data-testid=stMainBlockContainer]{max-width:var(--container-wide);padding:24px var(--page-pad) 48px;margin:auto}
 .stApp :is(h1,h2,h3,p,a,label,input,textarea,button,summary){font-family:var(--font-text)}
 .stApp :is(h1,h2,h3){color:var(--color-ink);overflow-wrap:anywhere}
@@ -86,3 +86,17 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:20px;pa
 .workflow{gap:10px;font-size:12px}.workflow li{gap:5px}.workflow span{width:20px;height:20px}
 .ideas :is(td,th){padding:6px;font-size:12px}.ideas :is(td,th):last-child{width:72px}}
 @media(prefers-reduced-motion:reduce){.stApp *,.stApp *::before,.stApp *::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+/* Larger audio transport, with dark outlines and clear black controls. */
+.stApp [data-testid="stAudio"]{background:#b9bbc4;border:2px solid #343640;border-radius:14px;padding:7px;margin:8px 0 16px}
+.stApp audio{width:100%;min-height:56px;color-scheme:light}
+.stApp audio::-webkit-media-controls-panel{background-color:#b9bbc4}
+.stApp audio::-webkit-media-controls-current-time-display,.stApp audio::-webkit-media-controls-time-remaining-display{color:#101116;text-shadow:none}
+.stApp audio::-webkit-media-controls-play-button{background-color:#979ba7;border-radius:50%}
+#review-prompt{scroll-margin-top:92px}
+.st-key-scene_brief{background:var(--color-surface);border-radius:var(--radius-lg)}
+/* Native page tabs sit in a fixed header. Reserve a separate band for them
+   before the logo/content, including when the narrow-screen rule sets padding. */
+.stApp [data-testid="stMainBlockContainer"]{padding-top:112px}
+.st-key-studio_brand_row{position:relative;clear:both;margin:0 0 20px}
+.studio-brand{position:static;padding-top:8px}
+.studio-brand nav{flex-wrap:wrap;row-gap:8px}

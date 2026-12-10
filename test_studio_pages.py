@@ -76,24 +76,28 @@ class FakeStreamlit(ModuleType):
         self.callbacks = {}
         self.containers = []
         self.clicks = set()
+        self.html_values = []
     def __enter__(self): return self
     def __exit__(self, *args): return False
     def __getattr__(self, name): return lambda *a, **k: None
     def container(self, *args, **kwargs):
         self.containers.append(kwargs.get('key')); return self
     def expander(self, *args, **kwargs): return self
+    def form(self, *args, **kwargs): return self
+    def form_submit_button(self, label, **kwargs): return self.button(label, **kwargs)
+    def html(self, body, **kwargs): self.html_values.append(str(body))
     def columns(self, columns, **kwargs): return [self] * (columns if isinstance(columns, int) else len(columns))
     def Page(self, callback, **kwargs): return SimpleNamespace(run=callback, **kwargs)
     def navigation(self, pages, **kwargs):
-        self.pages = pages
-        return next(p for p in pages if p.url_path == self.route)
+        self.pages = [p for group in pages.values() for p in group] if isinstance(pages, dict) else pages
+        return next(p for p in self.pages if p.url_path == self.route)
     def text_area(self, label, *args, key=None, **kwargs):
         self.callbacks[key] = (kwargs.get('on_change'), kwargs.get('args', ()))
-        return self.session_state.get(key, '')
+        return self.session_state.get(key, kwargs.get('value', ''))
     def selectbox(self, label, options, **kwargs):
         self.callbacks[kwargs.get('key')] = (kwargs.get('on_change'), kwargs.get('args', ()))
         return self.session_state.get(kwargs.get('key'), options[0])
-    def slider(self, *args, **kwargs): return self.session_state.get(kwargs.get('key'), 10)
+    def slider(self, *args, **kwargs): return self.session_state.get(kwargs.get('key'), args[3] if len(args) > 3 else 10)
     def file_uploader(self, *args, **kwargs): return None
     def button(self, label, **kwargs):
         if label in self.clicks:
@@ -130,20 +134,24 @@ class RoutingTests(TestCase):
             runpy.run_path(str(ROOT / 'app.py'))
         self.assertEqual(st.session_state['comparison_length_clip'], 10)
 
-    def test_four_pages_only_render_active_page_and_keep_editor_mounted(self):
+    def test_main_flow_and_optional_pages_only_run_their_active_content(self):
         st = FakeStreamlit()
         deps = app_dependencies(st)
         with patch.dict(sys.modules, deps):
-            for route in ('scene', 'generate', 'edit', 'compare'):
+            for route in ('home', 'scene', 'generate', 'preview', 'edit', 'compare'):
                 st.route = route
                 runpy.run_path(str(ROOT / 'app.py'))
-                call = deps['editing_workspace'].show_sound_workspace.call_args
-                self.assertEqual(call.kwargs['active'], route == 'edit')
-                self.assertEqual([p.url_path for p in st.pages], ['scene', 'generate', 'edit', 'compare'])
+                if route == 'home':
+                    deps['firebase_ui'].require_workspace.assert_not_called()
+                    deps['editing_workspace'].show_sound_workspace.assert_not_called()
+                else:
+                    call = deps['editing_workspace'].show_sound_workspace.call_args
+                    self.assertEqual(call.kwargs['active'], route == 'edit')
+                self.assertEqual([p.url_path for p in st.pages], ['home', 'scene', 'generate', 'preview', 'edit', 'compare'])
         self.assertEqual(deps['generation_ui'].generation_controls.call_count, 1)
         self.assertEqual(deps['comparison_ui'].show_comparison.call_count, 1)
-        self.assertEqual(deps['editing_workspace'].show_sound_workspace.call_count, 4)
-        self.assertEqual(deps['firebase_ui'].require_workspace.call_count, 4)
+        self.assertEqual(deps['editing_workspace'].show_sound_workspace.call_count, 5)
+        self.assertEqual(deps['firebase_ui'].require_workspace.call_count, 5)
 
     def test_reviewed_prompt_and_upload_reach_generate_edit_and_compare(self):
         st = FakeStreamlit()
@@ -160,14 +168,19 @@ class RoutingTests(TestCase):
         self.assertEqual(deps['editing_workspace'].show_sound_workspace.call_args.kwargs['video_name'], 'my-scene.mp4')
         self.assertEqual(model['prompt'], 'Reviewed piano prompt')
 
-    def test_scene_callback_changes_canonical_field_before_next_page(self):
+    def test_scene_form_applies_settings_and_scrolls_only_on_submit(self):
         st = FakeStreamlit()
         deps = app_dependencies(st)
         with patch.dict(sys.modules, deps):
             runpy.run_path(str(ROOT / 'app.py'))
-            st.session_state['_studio_scene'] = 'Forest in morning mist'
-            callback, args = st.callbacks['_studio_scene']
-            callback(*args)
+            st.session_state['_brief_scene'] = 'Forest in morning mist'
+            st.session_state['_brief_duration'] = 20
+            runpy.run_path(str(ROOT / 'app.py'))
+            self.assertEqual(inputs(st.session_state, 'project')['duration'], 10)
+            st.clicks.add('Create prompt')
+            runpy.run_path(str(ROOT / 'app.py'))
+            self.assertEqual(inputs(st.session_state, 'project')['duration'], 20)
+            self.assertTrue(any('scrollIntoView' in h for h in st.html_values))
             st.route = 'generate'
             runpy.run_path(str(ROOT / 'app.py'))
         self.assertEqual(signature(inputs(st.session_state, 'project'))[0], 'Forest in morning mist')

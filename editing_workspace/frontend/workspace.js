@@ -77,8 +77,19 @@
     if (sources.size >= maxTakes) throw new Error("This workspace has reached its audio source limit.");
     const response = file ? null : await fetch(record.url);
     if (response && !response.ok) throw new Error("This source could not be loaded. Open it again from the project.");
+    const type = response?.headers.get("content-type") || "";
+    if (type.includes("text/html")) throw new Error("The source link expired. Open the audio again from your project.");
     const bytes = file ? await file.arrayBuffer() : await response.arrayBuffer();
-    const buffer = await A.decode(bytes, config.maxSeconds);
+    let buffer;
+    try {
+      buffer = await A.decode(bytes.slice(0), config.maxSeconds);
+    } catch (error) {
+      if (!file) throw error;
+      notice("Preparing a browser-compatible WAV…");
+      const converted = await request("decode", {audio: await blobBase64(new Blob([bytes]))});
+      const wave = await (await fetch(converted.audio)).arrayBuffer();
+      buffer = await A.decode(wave, config.maxSeconds);
+    }
     const source = {...record, buffer, seconds: buffer.duration, peaks: A.peaks(buffer)};
     sources.set(record.id, source);
     return source;
@@ -455,7 +466,9 @@
     const mix = {id: uid(), name, bin, tracks: savedTracks, original: savedOriginal, duration, blob,
       picture: picture?.id, parent: parentVersion || source?.version, prompt: source?.prompt || ""};
     mixes.set(mix.id, mix);
-    notice(`Saved "${name}" in ${bins.get(bin)}. Open it again or add it to comparison.`);
+    const result = await request("stash", {wav: await blobBase64(blob), name, version: mix.id,
+      parent: mix.parent, mood: bins.get(bin), prompt: mix.prompt});
+    notice(result.message);
   }
 
   function useMix(mix) {

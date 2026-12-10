@@ -160,3 +160,7 @@ dialog .help, .error { margin-top: 7px; }
   .trim-handle { width: 14px; }
   input:not([type=range]), select { font-size: 16px; }
 }
+/* Clearer transport controls on the optional editor. */
+.transport{background:#e2e3e8;border:1px solid #343640;border-radius:10px;padding:12px}
+.transport button{color:#11131a;border-color:#343640;min-height:44px}
+.transport input[type=range]{accent-color:#343640}

@@ -42,17 +42,17 @@ def inspect_uploaded_video(video_bytes):
 def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=None, request=None):
     """Render a playable/exportable clip only on an explicit local build action."""
     if not video_bytes:
-        st.caption("Upload a video in Video preview above to hear this audio with your scene.")
+        st.caption("Upload a video or choose Use example video to combine it with this soundtrack.")
         return
     if not video_info or video_info.get("error"):
         st.caption("Resolve the video warning above before building a preview.")
         return
-    label = "sample audio" if source == "test" else "generated audio"
+    label = "soundtrack"
     prefix = f"preview_{project['id']}_{source}_{video_info['id'][:12]}"
     maximum = min(30, max(1, math.floor(video_info["duration"])))
     requested = (request or {}).get("duration")
     default = min(maximum, max(1, int(requested or 10)))
-    with st.expander(f"Preview settings · {label}"):
+    with st.expander("Mix and preview settings"):
         if maximum == 1:
             length = 1
             st.caption("Preview length: 1 second.")
@@ -83,7 +83,7 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
         st.caption("The new soundtrack replaces the original audio unless you choose to keep it.")
 
     st.caption(
-        f"Previewing the first {length} seconds with {label}. "
+        f"Combine the first {length} seconds of footage with your soundtrack. "
         "If the soundtrack ends earlier, the remaining soundtrack is silent. "
         "Previewing uses existing audio and does not generate a new track."
     )
@@ -95,7 +95,7 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
     # Discard old MVP tuples, or results built from different media/mix settings.
     if not isinstance(previous, dict) or previous.get("identity") != identity:
         st.session_state.pop(state_key, None)
-    if st.button(f"Build preview with {label}", key=f"build_{source}_preview"):
+    if st.button("Combine audio + video", key=f"build_{source}_preview"):
         try:
             with st.spinner(f"Preparing your scene with {label}…"):
                 combined, cached = build_project_preview(
@@ -114,7 +114,7 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
         st.video(preview_bytes, format="video/mp4")
         filename = f"scenesound_{source}_preview.mp4"
         st.download_button(
-            "Download video preview", data=preview_bytes,
+            "Download final video", data=preview_bytes,
             file_name=filename, mime="video/mp4", key=f"download_{source}_preview",
         )
         if st.session_state[state_key].get("cached"):

@@ -8,8 +8,39 @@ window.WorkspaceAudio = (() => {
   let context;
   const audio = () => context ??= new Audio({sampleRate: RATE});
 
+  function pcmWav(data, seconds) {
+    const view = new DataView(data);
+    const word = offset => String.fromCharCode(...new Uint8Array(data, offset, 4));
+    if (data.byteLength < 12 || word(0) !== "RIFF" || word(8) !== "WAVE") return null;
+    let format, payload;
+    for (let offset = 12; offset + 8 <= data.byteLength;) {
+      const tag = word(offset), size = view.getUint32(offset + 4, true), first = offset + 8;
+      if (first + size > data.byteLength) throw new Error("The WAV is incomplete. Open the audio again.");
+      if (tag === "fmt " && size >= 16) format = {code: view.getUint16(first, true), channels: view.getUint16(first + 2, true),
+        rate: view.getUint32(first + 4, true), bits: view.getUint16(first + 14, true)};
+      if (tag === "data") payload = {first, size};
+      offset = first + size + (size % 2);
+    }
+    if (!format || !payload) throw new Error("This WAV has no complete audio track.");
+    if (format.code !== 1 || format.bits !== 16) return null;
+    if (format.channels < 1 || format.channels > 8 || format.rate < 8000 || format.rate > 192000) throw new Error("Unsupported WAV format.");
+    const frames = Math.min(Math.floor(payload.size / (2 * format.channels)), Math.floor(seconds * format.rate));
+    if (!frames) throw new Error("This file contains no playable samples.");
+    const buffer = audio().createBuffer(format.channels, frames, format.rate);
+    for (let channel = 0; channel < format.channels; channel++) {
+      const samples = buffer.getChannelData(channel);
+      for (let frame = 0; frame < frames; frame++) samples[frame] = view.getInt16(payload.first + 2 * (frame * format.channels + channel), true) / 32768;
+    }
+    return buffer;
+  }
+
   async function decode(data, seconds) {
-    const decoded = await audio().decodeAudioData(data);
+    if (!Audio) throw new Error("Web Audio is unavailable. Try a current Chrome, Edge, Firefox or Safari browser.");
+    const pcm = pcmWav(data, seconds);
+    if (pcm) return pcm;
+    let decoded;
+    try { decoded = await audio().decodeAudioData(data); }
+    catch (_) { throw new Error("This browser could not read the audio codec. Upload a WAV or let the studio convert the file."); }
     const length = Math.min(decoded.length, Math.round(decoded.sampleRate * seconds));
     if (length < 1) throw new Error("This file has no playable audio.");
     if (decoded.length === length) return decoded;

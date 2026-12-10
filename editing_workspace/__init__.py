@@ -17,6 +17,7 @@ from cloud_storage import CloudStorageError, save_audio
 from comparison_ui import remember_completed
 from scene_preview import PreviewError, create_preview
 from audio_metadata import version_metadata
+from media_audio import normalise_audio, AudioError, MAX_INPUT_BYTES
 
 MAX_SECONDS = 30
 RATE = 44100
@@ -87,7 +88,7 @@ def _media_url(data, mime, project_id, slot, *, filename=None):
     )
 
 
-def _record(project, record, index, *, seed):
+def _record(project, record, index, *, seed, state=None):
     signature = record.get("signature") or ()
     requested_type = record.get("audio_type") or (signature[2] if len(signature) > 2 else "")
     kind = record.get("kind") or {
@@ -98,10 +99,16 @@ def _record(project, record, index, *, seed):
     digest = sha256(record["data"])
     digest.update(str(version or "").encode())
     source_id = digest.hexdigest()
+    cache = (state if state is not None else {}).setdefault("audio_uris", {})
+    audio_digest = sha256(record["data"]).hexdigest()
+    if audio_digest not in cache:
+        wav = normalise_audio(record["data"])
+        if len(cache) >= 15:
+            cache.pop(next(iter(cache)))
+        cache[audio_digest] = "data:audio/wav;base64," + base64.b64encode(wav).decode("ascii")
     return {
         "id": source_id,
-        "url": _media_url(record["data"], record.get("mime") or _AUDIO_EXTENSIONS.get(Path(filename).suffix, "audio/wav"),
-                          project["id"], f"audio.{index}"),
+        "url": cache[audio_digest],
         "name": record.get("name") or record.get("version_name") or (f"Soundtrack v{record['version']}" if record.get("version") else Path(filename).stem),
         "kind": kind,
         "mood": record.get("mood") or (signature[1] if len(signature) > 1 else None),
@@ -131,14 +138,24 @@ def _picture(project, state, video, info, display_name):
     if state.get("original"):
         picture["original"] = {
             "id": f"{identity}-source-audio",
-            "url": _media_url(state["original"], "audio/wav", project["id"], "original"),
+            "url": "data:audio/wav;base64," + base64.b64encode(state["original"]).decode("ascii"),
         }
     return picture
 
 
 def _handle_edit(event, project, picture, video, *, cloud):
     action = event.get("action")
-    if action not in ("export", "save", "compare"):
+    if action == "decode":
+        encoded = event.get("audio")
+        if not isinstance(encoded, str) or len(encoded) > 4 * ((MAX_INPUT_BYTES + 2) // 3):
+            raise WorkspaceError("Choose an audio file no larger than 25 MB.")
+        try:
+            decoded = base64.b64decode(encoded, validate=True)
+            wav = normalise_audio(decoded)
+        except (Base64Error, AudioError):
+            raise WorkspaceError("This file could not be decoded. Use a playable MP3, WAV, M4A, OGG or FLAC file.") from None
+        return {"audio": "data:audio/wav;base64," + base64.b64encode(wav).decode("ascii")}
+    if action not in ("export", "save", "compare", "stash"):
         raise WorkspaceError("Unknown workspace action.")
     wav, duration = _mix_audio(event.get("wav"))
     if action == "export":
@@ -169,10 +186,12 @@ def _handle_edit(event, project, picture, video, *, cloud):
         "mood": str(event.get("mood") or "Unsorted")[:48], "source": "edited",
         "prompt": str(event.get("prompt") or "")[:10000],
     }
-    if action == "compare":
-        remember_completed(project, result)
+    if action in ("compare", "stash"):
+        if action == "compare":
+            remember_completed(project, result)
         _remember_edit(project, result)
-        return {"message": f'Added "{name}" to Compare & choose. Select it in Versions on screen.'}
+        return {"message": (f'Added "{name}" to comparison.' if action == "compare" else
+                            f'"{name}" is ready to preview or download. Save WAV to project to keep it after signing out.') }
     if not cloud:
         raise WorkspaceError("Project storage is available when you sign in.")
     result["id"] = save_audio(
@@ -194,6 +213,7 @@ def _remember_edit(project, result):
     previous = [r for r in previous if r.get("project_id") == project["id"]
                 and (r.get("edit_id") or sha256(r["data"]).hexdigest()) != identity]
     st.session_state["edited_audio_versions"] = [*previous, result][-12:]
+    st.session_state["studio_selected_audio"] = result
 
 
 def show_sound_workspace(project, *, completed=(), video=None, video_info=None, video_name=None,
@@ -206,13 +226,24 @@ def show_sound_workspace(project, *, completed=(), video=None, video_info=None, 
 
     project_id = project["id"]
     state = st.session_state.setdefault(STATE_KEY, {}).setdefault(project_id, {})
+    if not active and not state.get("opened"):
+        return
     if not records and not state.get("opened"):
-        st.caption("Complete a soundtrack, open saved project audio, or load the sample audio to start editing.")
+        st.caption("Generate audio or open saved project audio to start editing.")
         return
     state["opened"] = True
     cloud = not demo and bool(st.session_state.get("firebase_session"))
-    audio = [_record(project, item, i, seed=i == 0) for i, item in enumerate(records[:15])]
-    picture = _picture(project, state, video, video_info, video_name)
+    with st.container(key="workspace_preparation_status"):
+        if active:
+            audio = []
+            for item in records[:15]:
+                try:
+                    audio.append(_record(project, item, len(audio), seed=not audio, state=state))
+                except AudioError as error:
+                    st.warning(f"{item.get('filename', 'Audio')}: {error}")
+            state["prepared_audio"] = audio
+        audio = state.get("prepared_audio", [])
+        picture = _picture(project, state, video, video_info, video_name)
     response = dict(state.get("response", {}))
     if "data" in response:
         response["url"] = _media_url(response.pop("data"), response.pop("mime"), project_id,

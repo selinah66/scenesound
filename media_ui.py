@@ -4,6 +4,7 @@ import streamlit as st
 
 from cloud_storage import CloudStorageError, list_media, load_media, save_audio, save_video
 from audio_metadata import version_metadata
+from audio_playback import play_audio
 
 
 def _saved():
@@ -103,7 +104,7 @@ def show_saved_media(project):
         if saved and saved.get("project_id") == project["id"] and saved.get("id") == selected:
             st.write(f"Opened: {saved['filename']}")
             if saved["kind"] == "audio":
-                st.audio(saved["data"], format=saved["mime"])
+                play_audio(saved)
                 st.caption(f"Mood: {saved.get('mood') or 'Unspecified'}")
                 if saved.get("parent_version_id"):
                     st.caption(f"Revised from: {saved['parent_version_id']}")
