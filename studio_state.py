@@ -5,7 +5,7 @@ DEFAULTS = {
     "scene": "A rainy city alley at night with distant traffic.",
     "mood": "Tense", "audio_type": "Ambience", "duration": 10,
     "prompt": None, "chosen_ids": [], "video": None, "video_name": None,
-    "upload_revision": 0, "custom_mood": "", "intensity": 1, "enhancement_notes": "",
+    "upload_revision": 0, "custom_mood": "", "intensity": 1, "enhancement_notes": "", "video_media_id": None,
 }
 
 
@@ -54,7 +54,7 @@ def set_prompt(session, project_id, prompt):
 
 def set_video(session, project_id, data, filename):
     state = inputs(session, project_id)
-    state.update(video=bytes(data) if data else None, video_name=filename if data else None)
+    state.update(video=bytes(data) if data else None, video_name=filename if data else None, video_media_id=None)
     session.pop("uploaded_video_probe", None)
 
 

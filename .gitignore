@@ -12,3 +12,10 @@ tmp/
 .DS_Store
 *.log
 .idea/
+
+# Private Firebase credentials and project backups
+*service-account*.json
+*service_account*.json
+*adminsdk*.json
+scenesound_project_backup*.zip
+.pytest_cache/

@@ -231,6 +231,20 @@ class MetadataContractTests(unittest.TestCase):
         self.assertEqual(result["feedback"], "Less percussion")
         self.assertEqual(result["id"], "b" * 64)
 
+    def test_completed_audio_is_not_relabelled_as_another_browsers_job(self):
+        deps = dependencies()
+        deps['streamlit'] = types.SimpleNamespace()
+        deps['cloud_storage'] = types.SimpleNamespace(load_media=Mock())
+        deps['mvp.generation_jobs'] = types.ModuleType('mvp.generation_jobs')
+        deps['mvp.audio'] = types.SimpleNamespace(StableAudioError=BackendError)
+        deps['mvp.generation_usage'] = types.SimpleNamespace(user_allowance=Mock())
+        ui = load_module('generation_result_race', 'generation_ui.py', deps)
+        original = {'attempt_id':'first','provider_id':'provider1','prompt':'First prompt'}
+        newer = {'attempt_id':'second','provider_id':'provider2','prompt':'Second prompt','status':'pending'}
+        self.assertIs(ui._completed_job(original,newer), original)
+        ready = {**original,'status':'ready','media_id':'saved-first'}
+        self.assertEqual(ui._completed_job(original,ready)['media_id'],'saved-first')
+
 
 if __name__ == "__main__":
     unittest.main()

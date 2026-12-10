@@ -5,7 +5,7 @@ import streamlit as st
 from mvp.nlp import load_sound_descriptions, retrieve_examples
 from mvp.mood import suggest_mood_from_scene
 from mvp.prompts import (
-    INTENSITY_LEVELS, analyze_scene_direction, build_prompt,
+    INTENSITY_LEVELS, build_prompt,
     resolve_mood_text, validate_prompt,
 )
 from studio_state import inputs, change_field, set_prompt
@@ -224,16 +224,6 @@ def render(project, root, pages):
         st.error(message)
     for message in validation.get('warnings', []):
         st.warning(message)
-    try:
-        direction = analyze_scene_direction(state['scene'], state['audio_type'])
-    except ValueError:
-        direction = {'clarifications': [], 'exclusions': []}
-    if direction['clarifications'] or direction['exclusions']:
-        with st.expander('Suggestions to refine your prompt (optional)', expanded=False):
-            for note in direction['clarifications']:
-                st.caption(f'• {note}')
-            if direction['exclusions']:
-                st.caption(f"Sounds to avoid: {', '.join(direction['exclusions'])}")
     continue_label = 'Return to Generate audio →' if editing_prompt else 'Continue to Generate audio →'
     if st.button(continue_label, type='primary', disabled=not validation['valid'], key=f'{pid}_continue_generate'):
         session[f'{pid}_prompt_edit_mode'] = False

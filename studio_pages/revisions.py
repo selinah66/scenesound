@@ -31,7 +31,7 @@ def remember_version(project, state, result):
     identity = str(result.get('generation_id') or result.get('id') or sha256(result['data']).hexdigest())
     for item in versions:
         if item.get('version_id') == identity:
-            for field in ('version_name', 'mood', 'revision_detail', 'filename', 'mime', 'id'):
+            for field in ('version_name', 'mood', 'revision_detail', 'filename', 'mime', 'id', 'attempt_id', 'data'):
                 if field in result:
                     item[field] = result[field]
             return
@@ -54,7 +54,7 @@ def remember_version(project, state, result):
         feedback_from_parent=feedback, preferences_snapshot=prefs,
     )
     record.update(version_id=identity, project_id=project['id'])
-    for field in ('filename', 'mime', 'version_name', 'revision_detail', 'id', 'feedback'):
+    for field in ('filename', 'mime', 'version_name', 'revision_detail', 'id', 'feedback', 'attempt_id'):
         if field in result:
             record[field] = result[field]
     versions.append(record)
@@ -201,3 +201,44 @@ def render(project, state, pages=None):
                     st.warning(str(error))
         st.download_button('Download iteration log', data=build_iteration_report(versions),
                            file_name='scenesound_iteration_log.md', mime='text/markdown', key=f'{pid}_iteration_log')
+
+
+def saved_history_controls(project):
+    """Open restored versions without re-generating or downloading all files."""
+    versions=history(project)
+    if not versions:
+        return
+    with st.expander('Saved version history', expanded=False):
+        st.caption('Prompts, feedback and version details reopen with this project. Open a saved recording to play, revise or compare it.')
+        by_id={row['version_id']:row for row in versions}
+        key=f"{project['id']}_open_history"
+        if st.session_state.get(key) not in by_id:
+            st.session_state[key]=versions[-1]['version_id']
+        identity=st.selectbox('Version to open',list(reversed(by_id)),key=key,
+                              format_func=lambda item:f"v{by_id[item]['version']} · {by_id[item].get('version_name') or by_id[item].get('mood') or 'Soundtrack'}")
+        row=by_id[identity]
+        if row.get('feedback'):
+            st.caption('Revision request: '+row['feedback'])
+        if st.button('Open this saved version',key=f"{project['id']}_load_history_audio"):
+            try:
+                from cloud_storage import load_media,list_media
+                from firebase_backend import BackendError
+                from mvp.generation_jobs import get_attempt
+                session=st.session_state['firebase_session']
+                media_id=row.get('id')
+                if not media_id and row.get('attempt_id'):
+                    media_id=get_attempt(session,project['id'],row['attempt_id']).get('media_id')
+                if not media_id:
+                    matches=list_media(session,project['id'],kind='audio',limit=100)
+                    media_id=next((item['id'] for item in matches if item.get('generation_id')==row.get('generation_id') and row.get('generation_id')),None)
+                if not media_id:
+                    raise BackendError('This version has no privately saved recording. Its prompt and feedback are still available for revision.')
+                saved=load_media(session,project['id'],media_id)
+                result={**row,**saved,'version_id':identity}
+                if row.get('signature'): result['signature']=tuple(row['signature'])
+                st.session_state['audio_result']=result
+                st.session_state['studio_selected_audio']=result
+                row.update(data=saved['data'],id=media_id)
+                st.rerun()
+            except BackendError as error:
+                st.error(str(error))

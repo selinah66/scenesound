@@ -29,6 +29,8 @@ def _result(job, audio, saved=None):
     for field in ("parent_version_id", "feedback"):
         if job.get(field):
             result[field] = job[field]
+    if job.get('project_id'):
+        result['project_id'] = job['project_id']
     if saved:
         # A saved name may have been edited after this job completed.
         result.update(version_metadata(saved))
@@ -36,6 +38,14 @@ def _result(job, audio, saved=None):
     elif job.get("media_id"):
         result["id"] = job["media_id"]
     return result
+
+
+def _completed_job(original, latest):
+    if (latest.get('attempt_id') != original.get('attempt_id')
+            or latest.get('provider_id') != original.get('provider_id')
+            or latest.get('status') != 'ready'):
+        return original
+    return latest
 
 
 def generation_controls(project, prompt, duration, signature, *, parent_version_id=None, feedback="", generate_label="Generate audio"):
@@ -74,7 +84,11 @@ def generation_controls(project, prompt, duration, signature, *, parent_version_
                 if audio is None:
                     st.info("Still generating. Check again shortly.")
                 else:
-                    st.session_state["audio_result"] = _result(job, audio)
+                    completed_job = jobs.read_job(session, project_id).to_dict() or job
+                    # Another browser may have started the next request after
+                    # check() saved this result. Never relabel its audio.
+                    completed_job = _completed_job(job, completed_job)
+                    st.session_state["audio_result"] = _result(completed_job, audio)
                     st.session_state.pop("saved_media_index", None)
                     st.rerun()
         elif status in ("submitting", "uncertain"):

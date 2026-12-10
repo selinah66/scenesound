@@ -1,5 +1,13 @@
 # SceneSound — Create a soundtrack for your scene
 
+> **Integrated release update:** Account creation, top-right account access,
+> saved project drafts/history/preferences, persistent mood bins, source-footage
+> saving/reopening, backup/restore and PR checks are included. Start with
+> [release setup](docs/RELEASE_SETUP.md), [team checks](docs/TEAM_DEMO_CHECKLIST.md)
+> and [live acceptance results](docs/ACCEPTANCE_RESULTS.md). Keep existing private
+> Streamlit Secrets; no credentials are included in the distributed source ZIP.
+
+
 **TAC 459 · Applied Natural Language Processing and Generative AI · Team project**
 
 SceneSound turns a written scene description into an editable audio prompt, generates a soundtrack with Stable Audio, and combines it with a video for preview and export. Soundtrack editing and version comparison are optional tools.
@@ -28,7 +36,7 @@ Sign in when entering a studio page. Use the shared sidebar to create/open an ow
 
 Scene settings are grouped in a form. Dragging the duration slider does not rerun the app or call a model. Choose Create prompt to apply the settings; the page scrolls to its editor. Rebuilding replaces manual prompt edits. The final reviewed text is kept when navigating to Generate audio.
 
-TF-IDF/cosine similarity retrieves optional references from 52 text descriptions. This local NLP code demonstrates class concepts; it is not audio-model training or semantic understanding. Users must review matches and exclusions.
+TF-IDF/cosine similarity retrieves optional references from 12 text descriptions in the supplied CSV. This local NLP code demonstrates class concepts; it is not audio-model training or semantic understanding. Users must review matches and exclusions.
 
 ### Audio and video
 
@@ -66,7 +74,7 @@ Configure private secrets, then launch:
 python -m streamlit run app.py
 ```
 
-No new Python package is required for this UI/audio update.
+The runtime uses the existing requirements. Install `requirements-dev.txt` as well when running pytest or contributing PR checks.
 
 ## Firebase and API configuration
 
@@ -132,15 +140,17 @@ These captures document the earlier shared MVP. The latest Home/three-step flow 
 
 ## Testing and limits
 
+The integrated backend release passed **66 offline unit checks**, **32 source/asset/readiness checks**, JavaScript syntax checks, and a local NLP smoke check. See [release verification](docs/RELEASE_VERIFICATION.md) for the exact scope and remaining live checks.
+
 ```bash
 python -m unittest -v test_firebase_backend.py test_audio_metadata.py test_studio_pages.py test_audio_reliability.py
 ```
 
-All **47 local checks** passed, covering authorization, metadata, routing/forms, audio selection, real FFmpeg MP3/AAC conversion, a non-silent home example and JavaScript PCM decoding with native AAC disabled. Python and JavaScript syntax checks passed. Node/FFmpeg checks skip when those tools are absent. Routing tests substitute the Streamlit boundary; they are not an end-to-end browser or live Firebase test.
+The earlier UI baseline passed **47 local checks**, covering authorization, metadata, routing/forms, audio selection, real FFmpeg MP3/AAC conversion, a non-silent home example and JavaScript PCM decoding with native AAC disabled. Python and JavaScript syntax checks passed. Node/FFmpeg checks skip when those tools are absent. Routing tests substitute the Streamlit boundary; they are not an end-to-end browser or live Firebase test.
 
 No live credentials or paid generation were used. Streamlit/Firebase packages could not be installed in this environment and Chromium could not launch. Verify playback, scrolling, player contrast and mobile layout in the real app before presentation.
 
-Current limits: the editor and playback preparation are limited to 30 seconds; generation length in the main form is 5–20 seconds. Saved-file lists are bounded without full pagination. A user's unsaved multitrack timeline is session-only. FFmpeg conversion/rendering can take time. Some source-code branches and historical handoffs describe earlier checkpoints; their reported test counts are separate from these checks. The inherited Gemini workflow references a missing script and remains a separate cleanup task.
+Current limits: the editor and playback preparation are limited to 30 seconds; generation length in the main form is 5–20 seconds. Saved-file lists are bounded without full pagination. A user's unsaved multitrack timeline is session-only; submitted scene inputs, prompt drafts, revision history/preferences and mood organization persist through the new project-state layer. FFmpeg conversion/rendering can take time. Some source-code branches and historical handoffs describe earlier checkpoints; their reported test counts are separate from these checks. The inherited Gemini workflow has now been repurposed as the SceneSound PR test workflow; see the release setup guide.
 
 For a no-credit check: enter an existing project, upload/open saved audio on Generate audio, choose the example video on Preview & export, combine/download it, then test the optional tools. Home's example can also be watched without signing in.
 

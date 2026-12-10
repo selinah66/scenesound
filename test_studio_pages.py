@@ -84,6 +84,8 @@ class FakeStreamlit(ModuleType):
         self.containers.append(kwargs.get('key')); return self
     def expander(self, *args, **kwargs): return self
     def form(self, *args, **kwargs): return self
+    def spinner(self, *args, **kwargs): return self
+    def text_input(self, label, *args, **kwargs): return self.session_state.get(kwargs.get('key'), kwargs.get('value', ''))
     def form_submit_button(self, label, **kwargs): return self.button(label, **kwargs)
     def html(self, body, **kwargs): self.html_values.append(str(body))
     def columns(self, columns, **kwargs): return [self] * (columns if isinstance(columns, int) else len(columns))
@@ -112,10 +114,14 @@ def app_dependencies(st):
         'streamlit': st,
         'comparison_ui': SimpleNamespace(remember_completed=Mock(), show_comparison=Mock()),
         'editing_workspace': SimpleNamespace(show_sound_workspace=Mock()),
-        'firebase_ui': SimpleNamespace(require_workspace=Mock(return_value={'id': 'project', 'title': 'Demo'})),
+        'firebase_ui': SimpleNamespace(require_workspace=Mock(return_value={'id': 'project', 'title': 'Demo'}), _log_out=Mock()),
+        'firebase_backend': SimpleNamespace(BackendError=RuntimeError),
+        'project_state': SimpleNamespace(initialize=Mock(), sync=Mock()),
+        'project_tools_ui': SimpleNamespace(show_project_tools=Mock()),
         'media_ui': SimpleNamespace(show_saved_media=Mock(), save_audio_button=Mock()),
         'generation_ui': SimpleNamespace(generation_controls=Mock()),
         'mvp.nlp': SimpleNamespace(load_sound_descriptions=Mock(return_value=[]), retrieve_examples=Mock(return_value=[])),
+        'mvp.mood': SimpleNamespace(suggest_mood_from_scene=Mock(return_value={'preset':'Calm','direction':'Quiet scene'})),
         'video_preview_ui': SimpleNamespace(inspect_uploaded_video=Mock(return_value=None), show_video_preview=Mock()),
     }
 
@@ -173,8 +179,8 @@ class RoutingTests(TestCase):
         deps = app_dependencies(st)
         with patch.dict(sys.modules, deps):
             runpy.run_path(str(ROOT / 'app.py'))
-            st.session_state['_brief_scene'] = 'Forest in morning mist'
-            st.session_state['_brief_duration'] = 20
+            st.session_state['project_brief_scene'] = 'Forest in morning mist'
+            st.session_state['project_brief_duration'] = 20
             runpy.run_path(str(ROOT / 'app.py'))
             self.assertEqual(inputs(st.session_state, 'project')['duration'], 10)
             st.clicks.add('Create prompt')
@@ -202,6 +208,7 @@ def load_editor(st, save, remember):
     component_v1.declare_component = Mock(return_value=Mock())
     deps = {'streamlit': st, 'streamlit.components': component, 'streamlit.components.v1': component_v1,
             'cloud_storage': SimpleNamespace(CloudStorageError=RuntimeError, save_audio=save),
+            'firebase_backend': SimpleNamespace(BackendError=RuntimeError),
             'comparison_ui': SimpleNamespace(remember_completed=remember)}
     spec = importlib.util.spec_from_file_location('editor_page_offline', ROOT / 'editing_workspace/__init__.py')
     module = importlib.util.module_from_spec(spec)
