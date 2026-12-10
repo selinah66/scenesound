@@ -1,0 +1,108 @@
+/* Use the same Pearl Blue tokens and panel treatment as Prototype 3. */
+.st-key-soundtrack_editor_panel {
+  margin: var(--space-5) 0;
+}
+.st-key-soundtrack_editor_panel h2 {
+  font-family: var(--font-display);
+  font-size: var(--text-h2);
+  font-weight: var(--weight-display);
+}
+.st-key-soundtrack_edit_library,
+.st-key-soundtrack_edit_studio {
+  min-width: 0;
+  padding: var(--card-pad, var(--space-5));
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.st-key-soundtrack_editor_panel details {
+  border-color: var(--color-line);
+  background: var(--color-bg);
+}
+.st-key-soundtrack_editor_panel :is(audio, video) {
+  max-width: 100%;
+  border-radius: var(--radius-md);
+}
+.st-key-soundtrack_editor_panel .edit-wave {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 46px;
+  padding: 6px var(--space-3);
+  background: color-mix(in srgb, var(--color-accent) 9%, var(--color-bg));
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+.st-key-soundtrack_editor_panel .edit-wave i {
+  flex: 1;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+}
+.st-key-soundtrack_editor_panel .edit-wave i.outside {
+  opacity: .25;
+}
+@media (max-width: 760px) {
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-soundtrack_edit_library) {
+    flex-direction: column;
+  }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-soundtrack_edit_library) > [data-testid="stColumn"] {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+}
+.st-key-soundtrack_edit_library,
+.st-key-soundtrack_edit_studio {
+  box-shadow: var(--shadow-card);
+}
+.st-key-soundtrack_editor_panel .edit-timeline {
+  --label-width: min(31%, 148px);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+.st-key-soundtrack_editor_panel .edit-scale {
+  display: flex;
+  justify-content: space-between;
+  padding-left: calc(var(--label-width) + var(--space-2));
+  color: var(--color-muted);
+  font: var(--text-label) var(--font-mono);
+}
+.st-key-soundtrack_editor_panel .edit-lane {
+  display: grid;
+  grid-template-columns: var(--label-width) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+.st-key-soundtrack_editor_panel .edit-lane-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-caption);
+}
+.st-key-soundtrack_editor_panel .edit-lane-time {
+  position: relative;
+  height: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+.st-key-soundtrack_editor_panel .edit-lane-time i {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+}
+.st-key-soundtrack_editor_panel .edit-lane-time i.inaudible {
+  background: var(--color-line-strong);
+  opacity: .5;
+}
+@media (max-width: 760px) {
+  [data-testid="stColumn"]:has(> div > .st-key-soundtrack_edit_studio),
+  [data-testid="stColumn"]:has(.st-key-soundtrack_edit_studio) {
+    order: -1;
+  }
+}

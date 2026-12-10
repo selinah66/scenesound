@@ -10,6 +10,7 @@ from mvp.audio import (
     start_audio_generation,
     fetch_audio_result,)
 
+from soundtrack_editor_ui import show_soundtrack_editor
 from ui.components import intro, hero, about, features, example_demo, closing, load_styles
 from firebase_ui import require_workspace
 from media_ui import save_audio_button, show_saved_media
@@ -282,6 +283,13 @@ with st.container(key="soundtrack_panel"):
         show_preview(video, st.session_state["test_audio_result"], "test")
 
 show_saved_media(project)
+
+show_soundtrack_editor(
+    project, video_bytes=video_bytes, video_info=video_info,
+    completed=(st.session_state.get("audio_result"), *st.session_state.get("audio_versions", ())),
+    sample_audio=st.session_state.get("test_audio_result"),
+    opened=st.session_state.get("opened_saved_media"),
+)
 
 features()
 example_demo(ROOT)
