@@ -1,0 +1,138 @@
+"""Prompt-revision controls shared by the paged Generate screen.
+
+History here is session-scoped. Durable job/media persistence remains in the
+existing generation_jobs/cloud_storage modules.
+"""
+from hashlib import sha256
+import streamlit as st
+from mvp.iteration import (
+    INTENSITY_OPTIONS, PACING_OPTIONS, REFINEMENT_TAGS, TONE_OPTIONS,
+    build_iteration_report, build_revised_prompt, create_version_record,
+    has_actionable_feedback, merge_preferences, summarize_feedback,
+)
+from mvp.refinement import QUICK_SUGGESTIONS, interpret_conversational_feedback
+from studio_state import set_prompt, signature
+
+
+def history(project):
+    """Keep version records isolated by project, including across page changes."""
+    histories = st.session_state.setdefault('_studio_version_history', {})
+    records = histories.setdefault(project['id'], [])
+    st.session_state['audio_versions'] = records
+    return records
+
+
+def remember_version(project, state, result):
+    if not result or not isinstance(result.get('data'), (bytes, bytearray)):
+        return
+    if result.get('project_id') not in (None, project['id']):
+        return
+    versions = history(project)
+    identity = str(result.get('generation_id') or result.get('id') or sha256(result['data']).hexdigest())
+    for item in versions:
+        if item.get('version_id') == identity:
+            for field in ('version_name', 'mood', 'revision_detail', 'filename', 'mime', 'id'):
+                if field in result:
+                    item[field] = result[field]
+            return
+    request = result.get('signature') or signature(state)
+    request = tuple(request)
+    request_scene, request_mood, request_type, request_duration = request[:4] if len(request) >= 4 else signature(state)
+    parent_id = result.get('parent_version_id')
+    parent = next((item for item in versions if parent_id and parent_id in (
+        item.get('version_id'), item.get('generation_id'))), None)
+    # Never label an older completed request with the currently edited brief.
+    active_parent = parent_id and parent_id == st.session_state.get('active_parent_version_id')
+    prefs = dict(st.session_state.get('retained_preferences') or {}) if active_parent else {}
+    feedback = st.session_state.get('active_feedback_struct') if active_parent else None
+    record = create_version_record(
+        version=len(versions) + 1, data=bytes(result['data']),
+        prompt=result.get('prompt') or '', duration=result.get('duration') or request_duration,
+        scene=request_scene, mood=request_mood, audio_type=request_type, signature=request,
+        source=result.get('source') or 'generated', generation_id=result.get('generation_id'),
+        parent_version=parent.get('version') if parent else None, parent_version_id=parent_id,
+        feedback_from_parent=feedback, preferences_snapshot=prefs,
+    )
+    record.update(version_id=identity, project_id=project['id'])
+    for field in ('filename', 'mime', 'version_name', 'revision_detail', 'id', 'feedback'):
+        if field in result:
+            record[field] = result[field]
+    versions.append(record)
+    st.session_state[f"{project['id']}_pending_revision_parent"] = identity
+
+
+def _apply_revision(project, prompt, parent_id, feedback, preferences, notice):
+    set_prompt(st.session_state, project['id'], prompt)
+    st.session_state.update(
+        active_parent_version_id=parent_id,
+        active_feedback_struct=feedback,
+        active_feedback_text=summarize_feedback(feedback),
+        retained_preferences=preferences,
+        _revision_notice=notice,
+    )
+    st.rerun()
+
+
+def render(project, state):
+    versions = history(project)
+    if not versions:
+        return
+    pid = project['id']
+    with st.expander('Revise a soundtrack', expanded=False):
+        st.caption('Describe changes and review the revised prompt. Only Generate audio creates another soundtrack.')
+        by_id = {item['version_id']: item for item in versions}
+        key = f'{pid}_revision_parent_id'
+        pending = st.session_state.pop(f'{pid}_pending_revision_parent', None)
+        if pending in by_id:
+            st.session_state[key] = pending
+        if st.session_state.get(key) not in by_id:
+            st.session_state[key] = versions[-1]['version_id']
+        def label(identity):
+            item = by_id[identity]
+            text = f"v{item['version']} · {item.get('version_name') or item.get('mood') or 'Soundtrack'} ({item.get('duration')}s)"
+            return text + (f" · from v{item['parent_version']}" if item.get('parent_version') else '')
+        parent_id = st.selectbox('Base version to revise', list(reversed(by_id)), format_func=label, key=key)
+        parent = by_id[parent_id]
+        base_prompt = parent.get('prompt') or state['prompt'] or ''
+        prior = dict(parent.get('preferences_snapshot') or {})
+        message_key = f'{pid}_conv_feedback'
+        cols = st.columns(3)
+        for index, suggestion in enumerate(QUICK_SUGGESTIONS):
+            if cols[index % 3].button(suggestion, key=f'{pid}_quick_{index}'):
+                st.session_state[message_key] = suggestion
+        message = st.text_input('What should stay or change?', key=message_key,
+                                 placeholder='Keep the rain, remove sirens, and make it softer')
+        if st.button('Draft revised prompt', key=f'{pid}_draft_revision'):
+            try:
+                if not message.strip():
+                    raise ValueError('Describe at least one change or something to keep.')
+                interpreted = interpret_conversational_feedback(
+                    message, base_prompt, prior_preferences=prior, target_duration=state['duration'])
+                _apply_revision(project, interpreted['revised_prompt'], parent_id,
+                                interpreted['structured_feedback'], interpreted['merged_preferences'],
+                                interpreted['assistant_summary'])
+            except ValueError as error:
+                st.error(str(error))
+        with st.expander('Structured feedback controls'):
+            one, two, three = st.columns(3)
+            intensity = one.selectbox('Intensity adjustment', INTENSITY_OPTIONS, key=f'{pid}_fb_intensity')
+            pacing = two.selectbox('Pacing adjustment', PACING_OPTIONS, key=f'{pid}_fb_pacing')
+            tone = three.selectbox('Tone adjustment', TONE_OPTIONS, key=f'{pid}_fb_tone')
+            tags = st.multiselect('Refinement focus', REFINEMENT_TAGS, key=f'{pid}_fb_tags')
+            keep = st.text_input('Keep from this version', key=f'{pid}_fb_keep')
+            change = st.text_input('Specific change', key=f'{pid}_fb_change')
+            exclude = st.text_input('Exclude / avoid', key=f'{pid}_fb_exclude')
+            if st.button('Apply structured feedback', key=f'{pid}_apply_struct'):
+                feedback = dict(intensity=intensity, pacing=pacing, tone=tone, tags=tags,
+                                keep=keep, change=change, exclude=exclude)
+                try:
+                    if not has_actionable_feedback(feedback):
+                        raise ValueError('Choose an adjustment or enter keep/change/exclude notes.')
+                    prompt = build_revised_prompt(base_prompt, feedback, target_duration=state['duration'],
+                                                  prior_preferences=prior)
+                    _apply_revision(project, prompt, parent_id, feedback, merge_preferences(prior, feedback),
+                                    'Revised prompt ready. Review it before generating.')
+                except ValueError as error:
+                    st.warning(str(error))
+        st.download_button('Download iteration log', data=build_iteration_report(versions),
+                           file_name='scenesound_iteration_log.md', mime='text/markdown', key=f'{pid}_iteration_log')

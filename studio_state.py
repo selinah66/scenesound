@@ -5,7 +5,7 @@ DEFAULTS = {
     "scene": "A rainy city alley at night with distant traffic.",
     "mood": "Tense", "audio_type": "Ambience", "duration": 10,
     "prompt": None, "chosen_ids": [], "video": None, "video_name": None,
-    "upload_revision": 0,
+    "upload_revision": 0, "custom_mood": "", "intensity": 1, "enhancement_notes": "",
 }
 
 
@@ -19,19 +19,22 @@ def inputs(session, project_id):
                 state[field] = session.get(f"{project_id}_{field}", state[field])
             state["prompt"] = session.get("prompt_draft")
         else:
-            for key in ("matches", "prompt_draft", "chosen_ids"):
+            for key in ("matches", "prompt_draft", "chosen_ids", "audio_versions",
+                        "active_parent_version_id", "active_feedback_text", "active_feedback_struct",
+                        "retained_preferences", "_pending_prompt_draft", "_revision_notice"):
                 session.pop(key, None)
         session[KEY] = state
     return state
 
 
 def signature(state):
-    return tuple(state[field] for field in ("scene", "mood", "audio_type", "duration"))
+    mood = state.get("custom_mood", "").strip() if state["mood"] == "Custom" else state["mood"]
+    return (state["scene"], mood or "Custom", state["audio_type"], state["duration"])
 
 
 def change_field(session, project_id, field, value):
     state = inputs(session, project_id)
-    if field not in ("scene", "mood", "audio_type", "duration"):
+    if field not in ("scene", "mood", "audio_type", "duration", "custom_mood", "intensity", "enhancement_notes"):
         raise ValueError("Choose a supported scene field.")
     if state[field] != value:
         state[field] = value

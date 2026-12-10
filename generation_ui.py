@@ -2,12 +2,13 @@
 import streamlit as st
 from google.api_core.exceptions import GoogleAPICallError
 
+from audio_metadata import version_metadata
 from cloud_storage import load_media
 from firebase_backend import BackendError
 from mvp import generation_jobs as jobs
 from mvp.audio import StableAudioError
 from mvp.generation_usage import user_allowance
-from audio_metadata import version_metadata
+from mvp.prompts import validate_prompt
 
 
 def _api_key():
@@ -18,12 +19,16 @@ def _api_key():
 
 
 def _result(job, audio, saved=None):
+    """Keep saved version names as well as the generation's revision lineage."""
     result = {
         "prompt": job["prompt"], "duration": job["duration"], "signature": tuple(job["signature"]),
         "generation_id": job["provider_id"], "data": audio, "filename": "scenesound_generated.mp3",
         "mime": "audio/mpeg", "source": "generated",
         **version_metadata(job),
     }
+    for field in ("parent_version_id", "feedback"):
+        if job.get(field):
+            result[field] = job[field]
     if saved:
         # A saved name may have been edited after this job completed.
         result.update(version_metadata(saved))
@@ -40,15 +45,20 @@ def generation_controls(project, prompt, duration, signature, *, parent_version_
         snapshot = jobs.read_job(session, project_id)
         job = snapshot.to_dict() or {}
         status = job.get("status")
-        # A delayed click from an older page belongs to its original attempt.
         revision = job.get("attempt_id", "first")
         widget_key = f"{project_id}_{revision}"
         allowance = user_allowance(session)
         exhausted = allowance["used"] >= allowance["limit"]
         st.caption(f"Daily generations: {allowance['used']} of {allowance['limit']} used · resets at 00:00 UTC")
+        validation = validate_prompt(prompt, duration) if prompt is not None else {"valid": False, "errors": [], "warnings": []}
+        if prompt is not None:
+            for err in validation["errors"]:
+                st.error(err)
+            for warning in validation.get("warnings", []):
+                st.warning(warning)
         if prompt is not None and st.button(
             "Generate audio", type="primary", key=f"generate_{widget_key}",
-            disabled=exhausted or status in jobs.ACTIVE or not prompt.strip(),
+            disabled=exhausted or status in jobs.ACTIVE or not validation["valid"],
         ):
             with st.spinner("Sending your prompt to Stable Audio…"):
                 jobs.submit(session, project_id, snapshot.update_time, prompt, duration, signature, _api_key(),
@@ -73,7 +83,7 @@ def generation_controls(project, prompt, duration, signature, *, parent_version_
         elif status == "failed":
             st.error(job["message"])
         elif status == "ready":
-            current = st.session_state.get("audio_result", {})
+            current = st.session_state.get("audio_result") or {}
             if current.get("generation_id") != job["provider_id"]:
                 st.success("Your completed generation is saved in this project.")
                 if st.button("Open completed audio", key=f"open_{widget_key}"):
