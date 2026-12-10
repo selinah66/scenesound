@@ -14,6 +14,64 @@ SceneSound is a student-developed application using Stability AI’s Stable Audi
 - **Launch command:** `python -m streamlit run app.py`
 - **No-generation option:** retrieve references, build prompts, and play bundled sample audio without an API key.
 
+## Final demo — Member 3 comparison integration
+
+The shared `app.py` now includes **Describe → Review prompt → Generate → Compare & choose**.
+This integration starts from main commit `d84ef1b`, including Firebase accounts,
+owner-checked project storage, and the shared video-preview controls.
+
+- Completed generations stay in a project-scoped version tray instead of being lost when the next result arrives.
+- Open audio from the same saved project records used by the existing library, or add audio uploads.
+- Compare up to four versions in two-column cards (stacked on phones), with mood filtering and session display names.
+- Build equal-length video previews and switch A/B/C/D at the same playback position using Prototype 3's player.
+- Download the chosen audio/video; **Save choice to project** saves audio through the shared storage API and records its media ID on the project. Video saving uses the existing shared control.
+- Try the bundled Prototype 3 scene and two prerecorded tracks without generation credits. The Example section now includes scene imagery rather than only a color-pattern demonstration.
+
+### Member 3 demonstration (about 60–90 seconds)
+
+1. Sign in and open a demo project. Choose **Compare** in the navigation.
+2. Select **Try comparison demo · no credits**, or load two real saved project soundtracks.
+3. Show both version cards and their prompt details. Choose **Build comparison previews**.
+4. Play A, then switch to B partway through the scene: the player keeps the scene position.
+5. Choose the preferred version, download its soundtrack/video, and use **Save choice to project**.
+6. Reopen the project and load saved soundtracks to show that the selected media is retained.
+
+Suggested narration: “My part brings the versions into one workspace. Instead of losing the previous result when we generate again, we can keep alternatives, inspect their prompts, and hear them against the same scene. Switching soundtracks preserves the playback position, so we can compare the same moment. Once we choose a version, we can export it and save it with the project. The layout also stacks the cards on a phone.”
+
+### Integration contract and remaining team handoff
+
+`comparison_ui.remember_completed(project, result)` accepts the existing main-app result dictionary:
+`data`, `filename`, `mime`, plus optional `prompt`, `duration`, `source`, `mood`,
+`name`, `generation_id`, and `parent_version_id`. Editing components can call the
+same hook after producing an edited result. The comparison panel also consumes
+Member 1's `st.session_state['audio_versions']` record list, including its
+`parent_version` field. These hooks do not merge or replace teammates' separate
+prompting, editing, or generation-infrastructure branches.
+
+Saved media continues to use `cloud_storage.list_media/load_media/save_audio`;
+no public media URLs are created. Project switching and logout clear the tray
+through the existing account flow. Only an explicit save persists the selected
+audio; other tray versions and display-name edits remain session-only. The project
+stores `preferred_media_id` and `preferred_version_name`. No schema migration is needed.
+
+Validation: 38 automated tests plus 13 subtests passed, including existing backend
+authorization tests, project isolation, saved-file loading, selection persistence
+calls, preview invalidation, and no generation on comparison reruns. FFmpeg rendered
+a real five-second audio/video preview. Browser checks verified A/B switching at
+7.28 → 7.32 seconds, desktop cards, a 390-pixel stacked mobile layout, and no horizontal
+overflow. Visual testing used a local-only fixture, not a production login bypass.
+Live Firebase save/reopen still needs a check in the team's configured deployment;
+no live API generation or live cloud writes were performed during these tests.
+
+Run checks with `python -m pytest -q tests test_firebase_backend.py` after installing
+`pytest` alongside the existing requirements. Launch the production app with the
+unchanged `python -m streamlit run app.py` command. Keep FFmpeg and FFprobe installed.
+
+The copied demo files (`examples/demo_video.mp4`, `demo_audio_A.m4a`,
+`demo_audio_B.m4a`) come from the existing `prototype-3-selina-and-jamie` branch;
+`static/comparison-scene.jpg` is a frame from that clip. They are saved demo assets,
+not newly generated output. Retain any source-media credits required by the team.
+
 ## 1. Purpose and intended users
 
 Student filmmakers, independent creators, and editors often need to explore sound ideas before committing to a finished mix. SceneSound provides a simple workflow for describing a scene, finding useful sound references, reviewing an audio prompt, and hearing a generated result in context.

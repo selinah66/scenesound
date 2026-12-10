@@ -3,6 +3,7 @@
 import streamlit as st
 from pathlib import Path
 from html import escape
+from hashlib import sha256
 from mvp.nlp import load_sound_descriptions, retrieve_examples
 from mvp.prompts import build_prompt
 from generation_ui import generation_controls
@@ -11,6 +12,7 @@ from ui.components import intro, hero, about, features, example_demo, closing, l
 from firebase_ui import require_workspace
 from media_ui import save_audio_button, show_saved_media
 from video_preview_ui import inspect_uploaded_video, show_video_preview
+from comparison_ui import remember_completed, show_comparison
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="SceneSound · Sound studio", page_icon="🎬", layout="wide")
@@ -138,15 +140,33 @@ def show_preview(video, audio, source, request=None):
     )
 
 
+def remember_for_comparison(result):
+    """Register completed results once, including before a controller rerun."""
+    if not result or not isinstance(result.get("data"), (bytes, bytearray)):
+        return
+    identity = (
+        project["id"], str(result.get("generation_id") or ""),
+        sha256(result["data"]).hexdigest(),
+    )
+    seen = st.session_state.get("_app_comparison_registered", set())
+    if identity not in seen:
+        remember_completed(project, result)
+        # Mark only after registration succeeds so a failed call can be retried.
+        st.session_state["_app_comparison_registered"] = set(seen) | {identity}
+
+
 with st.container(key="soundtrack_panel"):
     section("3. Generate & preview", "soundtrack")
     st.caption("Generate uses your configured Stability API credits. Samples and local video previews do not submit a new generation.")
+    # Remember the previous result before the controller can replace it/rerun.
+    remember_for_comparison(st.session_state.get("audio_result"))
     generation_controls(project, st.session_state.get("prompt_draft"), duration, signature)
     if "audio_result" not in st.session_state:
         st.caption("Your generated audio will appear here. To explore without an API key, try the bundled sample.")
     # Keep this player visible even when no prompt draft is present.
     if "audio_result" in st.session_state:
         result = st.session_state["audio_result"]
+        remember_for_comparison(result)
         st.subheader("Last completed audio")
 
         if result.get("source") == "generated":
@@ -208,6 +228,7 @@ with st.container(key="soundtrack_panel"):
         show_preview(video, st.session_state["test_audio_result"], "test")
 
 show_saved_media(project)
+show_comparison(project, video_bytes)
 
 features()
 example_demo(ROOT)
