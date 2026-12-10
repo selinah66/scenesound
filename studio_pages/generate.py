@@ -6,24 +6,31 @@ from comparison_ui import remember_completed
 from studio_state import inputs, signature
 from audio_catalog import choose_audio, audio_name
 from audio_playback import play_audio
-from studio_pages.revisions import history, remember_version, render as revision_controls
+from studio_pages.revisions import (
+    history, remember_version, complete_revision, begin_prompt_edit, render as revision_controls,
+)
 
 
 def render(project, root, pages):
     state = inputs(st.session_state, project['id'])
     history(project)
+    complete_revision(project, state, st.session_state.get('audio_result'))
+    revising = bool(st.session_state.get('active_parent_version_id'))
     st.header('2. Generate audio')
     st.caption('Create a soundtrack from your reviewed prompt, listen, and download the audio.')
     if notice := st.session_state.pop('_revision_notice', None):
         st.success(notice)
-    if st.session_state.get('active_parent_version_id'):
-        st.info('This prompt revises an earlier version. Review it on Describe scene before generating.')
-        st.page_link(pages['scene'], label='Review revised prompt →')
+    if revising:
+        st.info('Your prompt is ready for another version. Choose Generate next version when ready; your previous audio stays available.')
+        if st.button('Edit this prompt again', key=f"{project['id']}_edit_draft_again"):
+            from studio_pages.revisions import _open_prompt_editor
+            _open_prompt_editor(project, pages, 'Continue editing your draft below.')
     if state['prompt'] is None:
         st.info('Create a prompt on Describe scene first. Existing saved audio can still be used below.')
         st.page_link(pages['scene'], label='Describe scene')
     else:
-        with st.expander('Your audio prompt', expanded=True):
+        with st.expander('Prompt for your next version' if revising else 'Your audio prompt',
+                         expanded=not bool(st.session_state.get('audio_result'))):
             st.write(state['prompt'])
             st.caption(f"{signature(state)[1]} · {state['audio_type']} · {state['duration']} seconds")
     with st.container(key='soundtrack_panel'):
@@ -32,19 +39,32 @@ def render(project, root, pages):
         remember_version(project, state, st.session_state.get('audio_result'))
         generation_controls(project, state['prompt'], state['duration'], signature(state),
                             parent_version_id=st.session_state.get('active_parent_version_id'),
-                            feedback=st.session_state.get('active_feedback_text', ''))
+                            feedback=st.session_state.get('active_feedback_text', ''),
+                            generate_label='Generate next version' if revising else 'Generate audio')
         result = st.session_state.get('audio_result')
         if result:
             remember_version(project, state, result)
             remember_completed(project, result)
             st.subheader(audio_name(result))
             play_audio(result)
+            if result.get('prompt') and state['prompt'] != result['prompt']:
+                st.caption('Playing your last completed version. Generate the updated prompt to hear your changes.')
             st.download_button('Download audio', result['data'], file_name=result['filename'], mime=result['mime'])
             identity = result.get('generation_id') or result.get('id')
             if st.session_state.get('studio_last_generated') != identity:
                 choose_audio(st.session_state, result, project['id'])
                 st.session_state['studio_last_generated'] = identity
-    revision_controls(project, state)
+            st.markdown('**What would you like to do next?**')
+            retry, use_audio = st.columns(2)
+            if retry.button('Edit prompt & make another version', key=f"{project['id']}_edit_completed_prompt"):
+                begin_prompt_edit(project, state, result, pages)
+            if use_audio.button('Use this audio with video →', type='primary', key=f"{project['id']}_use_completed_audio"):
+                choose_audio(st.session_state, result, project['id'])
+                st.session_state.pop('preview_selected_audio', None)
+                st.switch_page(pages['preview'])
+            if len(history(project)) >= 2:
+                st.page_link(pages['compare'], label='Compare your versions →')
+    revision_controls(project, state, pages=pages)
     with st.expander('Use existing audio instead'):
         st.caption('Open saved audio from Saved project files in the sidebar, or upload a soundtrack you already have.')
         uploaded = st.file_uploader('Upload audio', type=['mp3', 'wav', 'm4a', 'ogg', 'flac'], key='existing_audio_upload')
@@ -64,4 +84,5 @@ def render(project, root, pages):
             if st.button('Use this saved soundtrack'):
                 choose_audio(st.session_state, saved, project['id'])
                 st.success('Selected for Preview & export.')
-    st.page_link(pages['preview'], label='Combine audio + video →')
+    if not result:
+        st.page_link(pages['preview'], label='Combine audio + video →')

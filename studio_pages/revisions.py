@@ -11,7 +11,7 @@ from mvp.iteration import (
     has_actionable_feedback, merge_preferences, summarize_feedback,
 )
 from mvp.refinement import QUICK_SUGGESTIONS, interpret_conversational_feedback
-from studio_state import set_prompt, signature
+from studio_state import set_prompt, signature, change_field
 
 
 def history(project):
@@ -61,7 +61,72 @@ def remember_version(project, state, result):
     st.session_state[f"{project['id']}_pending_revision_parent"] = identity
 
 
-def _apply_revision(project, prompt, parent_id, feedback, preferences, notice):
+def complete_revision(project, state, result):
+    """Record a finished revision before clearing the draft's parent metadata."""
+    remember_version(project, state, result)
+    parent_id = st.session_state.get('active_parent_version_id')
+    if (result and parent_id and result.get('parent_version_id') == parent_id
+            and result.get('prompt') == state.get('prompt')
+            and tuple(result.get('signature') or ()) == signature(state)):
+        for key in ('active_parent_version_id', 'active_feedback_text', 'active_feedback_struct', 'retained_preferences'):
+            st.session_state.pop(key, None)
+
+
+def _open_prompt_editor(project, pages, notice):
+    pid = project['id']
+    parent_id = st.session_state.get('active_parent_version_id')
+    parent = next((item for item in history(project) if item['version_id'] == parent_id), None)
+    label = f"Version {parent['version']}" if parent else 'the selected soundtrack'
+    if parent and parent.get('version_name'):
+        label += f" · {parent['version_name']}"
+    st.session_state.update({
+        f'{pid}_prompt_edit_mode': True,
+        f'{pid}_edit_prompt_context': label,
+        f'{pid}_sync_brief_for_edit': True,
+        f'{pid}_scroll_to_prompt': True,
+        '_revision_notice': notice,
+    })
+    if pages is not None:
+        st.switch_page(pages['scene'])
+    else:
+        st.rerun()
+
+
+def begin_prompt_edit(project, state, result, pages):
+    """Open the completed version's prompt; preserve an in-progress revision of it."""
+    if not result:
+        return
+    if result.get('project_id') not in (None, project['id']):
+        st.warning('Open a soundtrack from this project before editing its prompt.')
+        return
+    remember_version(project, state, result)
+    parent_id = str(result.get('generation_id') or result.get('id') or sha256(result['data']).hexdigest())
+    continuing = st.session_state.get('active_parent_version_id') == parent_id and bool(state.get('prompt'))
+    if not continuing:
+        prompt = result.get('prompt')
+        if not prompt:
+            st.warning('This soundtrack has no saved prompt. Create a new prompt on Describe scene to try another direction.')
+            return
+        # Keep revision request metadata consistent with the actual parent audio.
+        request = tuple(result.get('signature') or ())
+        if len(request) >= 4:
+            scene, mood, kind, duration = request[:4]
+            change_field(st.session_state, project['id'], 'scene', scene)
+            presets = ['Tense', 'Calm', 'Melancholic', 'Joyful', 'Urgent']
+            change_field(st.session_state, project['id'], 'mood', mood if mood in presets else 'Custom')
+            change_field(st.session_state, project['id'], 'custom_mood', '' if mood in presets else str(mood))
+            change_field(st.session_state, project['id'], 'audio_type', kind)
+            change_field(st.session_state, project['id'], 'duration', duration)
+        set_prompt(st.session_state, project['id'], prompt)
+        parent = next((item for item in history(project) if item['version_id'] == parent_id), {})
+        st.session_state.update(
+            active_parent_version_id=parent_id, active_feedback_text='', active_feedback_struct=None,
+            retained_preferences=dict(parent.get('preferences_snapshot') or {}),
+        )
+    _open_prompt_editor(project, pages, 'Edit the instructions below, then return to Generate audio.')
+
+
+def _apply_revision(project, prompt, parent_id, feedback, preferences, notice, pages=None):
     set_prompt(st.session_state, project['id'], prompt)
     st.session_state.update(
         active_parent_version_id=parent_id,
@@ -70,10 +135,10 @@ def _apply_revision(project, prompt, parent_id, feedback, preferences, notice):
         retained_preferences=preferences,
         _revision_notice=notice,
     )
-    st.rerun()
+    _open_prompt_editor(project, pages, notice)
 
 
-def render(project, state):
+def render(project, state, pages=None):
     versions = history(project)
     if not versions:
         return
@@ -110,7 +175,7 @@ def render(project, state):
                     message, base_prompt, prior_preferences=prior, target_duration=state['duration'])
                 _apply_revision(project, interpreted['revised_prompt'], parent_id,
                                 interpreted['structured_feedback'], interpreted['merged_preferences'],
-                                interpreted['assistant_summary'])
+                                interpreted['assistant_summary'], pages=pages)
             except ValueError as error:
                 st.error(str(error))
         with st.expander('Structured feedback controls'):
@@ -131,7 +196,7 @@ def render(project, state):
                     prompt = build_revised_prompt(base_prompt, feedback, target_duration=state['duration'],
                                                   prior_preferences=prior)
                     _apply_revision(project, prompt, parent_id, feedback, merge_preferences(prior, feedback),
-                                    'Revised prompt ready. Review it before generating.')
+                                    'Revised prompt ready. Review it before generating.', pages=pages)
                 except ValueError as error:
                     st.warning(str(error))
         st.download_button('Download iteration log', data=build_iteration_report(versions),

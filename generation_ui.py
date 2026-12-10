@@ -38,7 +38,7 @@ def _result(job, audio, saved=None):
     return result
 
 
-def generation_controls(project, prompt, duration, signature, *, parent_version_id=None, feedback=""):
+def generation_controls(project, prompt, duration, signature, *, parent_version_id=None, feedback="", generate_label="Generate audio"):
     session = st.session_state["firebase_session"]
     project_id = project["id"]
     try:
@@ -57,7 +57,7 @@ def generation_controls(project, prompt, duration, signature, *, parent_version_
             for warning in validation.get("warnings", []):
                 st.warning(warning)
         if prompt is not None and st.button(
-            "Generate audio", type="primary", key=f"generate_{widget_key}",
+            generate_label, type="primary", key=f"generate_{widget_key}",
             disabled=exhausted or status in jobs.ACTIVE or not validation["valid"],
         ):
             with st.spinner("Sending your prompt to Stable Audio…"):
