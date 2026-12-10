@@ -7,6 +7,7 @@ from firebase_backend import BackendError
 from mvp import generation_jobs as jobs
 from mvp.audio import StableAudioError
 from mvp.generation_usage import user_allowance
+from mvp.prompts import validate_prompt
 
 
 def _api_key():
@@ -17,11 +18,16 @@ def _api_key():
 
 
 def _result(job, audio):
-    return {
+    result = {
         "prompt": job["prompt"], "duration": job["duration"], "signature": tuple(job["signature"]),
         "generation_id": job["provider_id"], "data": audio, "filename": "scenesound_generated.mp3",
         "mime": "audio/mpeg", "source": "generated",
     }
+    if job.get("parent_version_id"):
+        result["parent_version_id"] = job["parent_version_id"]
+    if job.get("feedback"):
+        result["feedback"] = job["feedback"]
+    return result
 
 
 def generation_controls(project, prompt, duration, signature, *, parent_version_id=None, feedback=""):
@@ -37,9 +43,13 @@ def generation_controls(project, prompt, duration, signature, *, parent_version_
         allowance = user_allowance(session)
         exhausted = allowance["used"] >= allowance["limit"]
         st.caption(f"Daily generations: {allowance['used']} of {allowance['limit']} used · resets at 00:00 UTC")
+        validation = validate_prompt(prompt, duration) if prompt is not None else {"valid": False, "errors": [], "warnings": []}
+        if prompt is not None:
+            for err in validation["errors"]:
+                st.error(err)
         if prompt is not None and st.button(
             "Generate audio", type="primary", key=f"generate_{widget_key}",
-            disabled=exhausted or status in jobs.ACTIVE or not prompt.strip(),
+            disabled=exhausted or status in jobs.ACTIVE or not validation["valid"],
         ):
             with st.spinner("Sending your prompt to Stable Audio…"):
                 jobs.submit(session, project_id, snapshot.update_time, prompt, duration, signature, _api_key(),
