@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sound workspace</title>
+  <link rel="stylesheet" href="workspace.css">
+  <script defer src="audio.js"></script>
+  <script defer src="workspace.js"></script>
+</head>
+<body>
+<main class="workspace" aria-labelledby="workspace-title">
+  <header class="toolbar">
+    <div><h1 id="workspace-title">Sound workspace</h1><p id="project-name"></p></div>
+    <div class="actions">
+      <button id="save-mix" class="button">Save version</button>
+      <button id="export-mix" class="button primary">Export ↗</button>
+    </div>
+  </header>
+  <p id="notice" class="notice" role="status">Opening workspace…</p>
+  <div class="workspace-grid">
+    <aside class="library" aria-labelledby="bins-title">
+      <div class="panel-heading"><h2 id="bins-title">Mood bins</h2><button id="new-bin" class="icon" aria-label="Create mood bin">＋</button></div>
+      <div id="bins" class="bins" aria-label="Filter saved audio by mood"></div>
+      <div class="panel-heading library-heading"><h2>Saved takes &amp; mixes</h2><span id="asset-count"></span></div>
+      <div id="asset-list" class="assets"></div>
+    </aside>
+
+    <section class="viewer" aria-labelledby="viewer-title">
+      <div class="panel-heading"><h2 id="viewer-title">Video preview</h2><span id="video-name"></span></div>
+      <div class="monitor">
+        <video id="scene-video" muted playsinline preload="metadata" aria-label="Scene footage" hidden></video>
+        <p id="empty-video">Add footage in Describe your scene to preview your mix with picture.</p>
+      </div>
+      <div class="transport">
+        <button id="rewind" class="icon" aria-label="Return to start">↤</button>
+        <button id="play-mix" class="button primary play" aria-label="Play mix">▶</button>
+        <button id="stop-audio" class="icon" aria-label="Stop playback">■</button>
+        <output id="clock">00:00.0 / 00:00.0</output>
+        <span id="original-status" class="original-status"></span>
+      </div>
+      <label class="sr-only" for="seek">Scene playhead</label><input id="seek" class="seek" type="range" min="0" max="1" step="0.01" value="0">
+    </section>
+
+    <section class="inspector" aria-labelledby="inspector-title">
+      <div class="panel-heading"><h2 id="inspector-title">Track inspector</h2><button id="remove-track" class="icon" aria-label="Remove selected track">×</button></div>
+      <p id="empty-track" class="help">Select a timeline track to edit its clip or choose a different take.</p>
+      <div id="track-fields" hidden>
+        <label class="sr-only" for="track-name">Track name</label><input id="track-name" maxlength="80" autocomplete="off">
+        <p id="track-category" class="help"></p>
+        <div class="tabs" role="tablist" aria-label="Track inspector">
+          <button data-tab="clip" id="tab-clip" type="button" role="tab" aria-controls="clip-panel" aria-selected="true">Clip</button>
+          <button data-tab="takes" id="tab-takes" type="button" role="tab" aria-controls="takes-panel" aria-selected="false">Takes <span id="take-count"></span></button>
+        </div>
+        <section id="clip-panel" class="inspector-body" role="tabpanel" aria-labelledby="tab-clip">
+          <div class="row"><h3>Trim &amp; fades</h3><button id="reset-clip" class="text-button">Reset</button></div>
+          <div id="clip-waveform"></div>
+          <div class="trim-fields">
+            <label>In point (s)<input id="trim-in" type="number" min="0" step="0.01"></label>
+            <label>Out point (s)<input id="trim-out" type="number" min="0" step="0.01"></label>
+          </div>
+          <label class="slider-label" for="fade-in">Fade in <output id="fade-in-value"></output></label>
+          <input id="fade-in" type="range" min="0" max="2" step="0.01">
+          <label class="slider-label" for="fade-out">Fade out <output id="fade-out-value"></output></label>
+          <input id="fade-out" type="range" min="0" max="2" step="0.01">
+          <div class="actions clip-actions"><button id="preview-clip" class="button">▶ Preview clip</button><button id="save-take" class="button">Save take</button></div>
+        </section>
+        <section id="takes-panel" class="inspector-body" role="tabpanel" aria-labelledby="tab-takes" hidden>
+          <label for="move-bin">File active take in</label><select id="move-bin"></select>
+          <div id="take-history" class="take-history"></div>
+          <button id="add-take" class="button">Add take to track</button>
+        </section>
+      </div>
+    </section>
+
+    <section class="timeline" aria-labelledby="timeline-title">
+      <div class="panel-heading timeline-heading">
+        <h2 id="timeline-title">Scene timeline</h2>
+        <p class="help">Select a clip · drag an edge to trim</p>
+        <button id="add-track" class="button">＋ Add custom track</button>
+      </div>
+      <div class="timeline-scroll">
+        <div class="timeline-inner">
+          <div class="timeline-row ruler-row"><span class="heading-label">Tracks</span><div id="ruler" class="ruler" aria-label="Scene time ruler"></div></div>
+          <div id="timeline-tracks"></div>
+          <div class="playhead-area" aria-hidden="true"><i id="playhead"></i></div>
+        </div>
+      </div>
+      <footer id="timeline-status" class="timeline-status"></footer>
+    </section>
+  </div>
+</main>
+
+<dialog id="name-dialog" aria-labelledby="name-title">
+  <form id="name-form">
+    <h2 id="name-title"></h2>
+    <label for="edit-name">Name</label><input id="edit-name" required maxlength="80" autocomplete="off">
+    <div id="name-bin-field"><label for="name-bin">Mood bin</label><select id="name-bin"></select></div>
+    <p id="name-error" class="error" role="alert"></p>
+    <div class="actions dialog-actions"><button type="button" data-close class="button">Cancel</button><button type="submit" class="button primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="add-dialog" aria-labelledby="add-title">
+  <form id="add-form">
+    <h2 id="add-title">Add custom track</h2>
+    <label for="add-source">Audio source</label><select id="add-source"></select>
+    <div id="upload-field" hidden><label for="audio-file">Audio file</label><input id="audio-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg"></div>
+    <label for="add-name">Name</label><input id="add-name" maxlength="80" autocomplete="off">
+    <div id="category-field"><label for="add-category">Category</label><select id="add-category"><option>Ambience</option><option>Action &amp; Foley</option><option>Music</option></select></div>
+    <p id="add-error" class="error" role="alert"></p>
+    <div class="actions dialog-actions"><button type="button" data-close class="button">Cancel</button><button class="button primary">Add audio</button></div>
+  </form>
+</dialog>
+
+<dialog id="export-dialog" aria-labelledby="export-title">
+  <form id="export-form">
+    <h2 id="export-title">Export your scene</h2>
+    <label for="format">Format</label><select id="format"><option value="wav">WAV · audio</option><option value="mp3">MP3 · audio</option><option value="mp4">MP4 · video with mix</option></select>
+    <label for="scope">Include</label><select id="scope"><option value="mix">Full audible mix</option><option value="clip">Selected clip</option></select>
+    <p class="help" id="export-note"></p><p id="export-error" class="error" role="alert"></p>
+    <a id="export-link" class="button primary" download hidden>Download</a>
+    <div class="actions dialog-actions"><button type="button" data-close class="button">Close</button><button id="start-export" class="button primary">Prepare download</button></div>
+  </form>
+</dialog>
+</body>
+</html>

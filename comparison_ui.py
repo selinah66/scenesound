@@ -40,7 +40,7 @@ def save_choice(session, project_id, version):
 def show_comparison(project, video_bytes=None):
     state = workspace(st.session_state, project["id"])
     with st.container(key="comparison_panel"):
-        st.html('<h2 id="compare">4. Compare & choose</h2>')
+        st.html('<h2 id="compare">5. Compare & choose</h2>')
         st.caption("Keep iterations together. Compare up to four soundtracks against the same scene, then save your choice.")
         for key in ("audio_result",):
             if st.session_state.get(key):

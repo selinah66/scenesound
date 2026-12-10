@@ -8,6 +8,7 @@ from mvp.nlp import load_sound_descriptions, retrieve_examples
 from mvp.prompts import build_prompt
 from generation_ui import generation_controls
 
+from editing_workspace import show_sound_workspace
 from ui.components import intro, hero, about, features, example_demo, closing, load_styles
 from firebase_ui import require_workspace
 from media_ui import save_audio_button, show_saved_media
@@ -228,6 +229,19 @@ with st.container(key="soundtrack_panel"):
         show_preview(video, st.session_state["test_audio_result"], "test")
 
 show_saved_media(project)
+
+with st.container(key="editing_workspace_panel"):
+    section("4. Edit soundtrack", "edit-soundtrack")
+    generated = st.session_state.get("audio_result")
+    completed = [generated, *reversed(st.session_state.get("audio_versions", []))]
+    if sample := st.session_state.get("test_audio_result"):
+        completed.append({
+            "data": sample, "name": "Sample soundtrack", "filename": "sample.mp3", "mime": "audio/mpeg",
+        })
+    show_sound_workspace(
+        project, completed=completed, video=video_bytes, video_info=video_info,
+        video_name=video.name if video else None, opened=st.session_state.get("opened_saved_media"),
+    )
 show_comparison(project, video_bytes)
 
 features()

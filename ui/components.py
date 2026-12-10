@@ -38,7 +38,7 @@ def section_header(kicker, title, lead):
 
 
 def intro():
-    links = '<a href="#scene-direction">Scene</a><a href="#sound-prompt-editor">Prompt</a><a href="#soundtrack">Generate</a><a href="#compare">Compare</a><a href="#example">Example</a>'
+    links = '<a href="#scene-direction">Scene</a><a href="#sound-prompt-editor">Prompt</a><a href="#soundtrack">Generate</a><a href="#edit-soundtrack">Edit</a><a href="#compare">Compare</a><a href="#example">Example</a>'
     st.html(f'''<header class="site-header"><nav aria-label="Main navigation">
       <a class="logo" href="#scene-direction"><i aria-hidden="true"></i>SceneSound</a>
       <div class="nav-links">{links}</div>{button("Start creating", "scene-direction")}
@@ -50,7 +50,7 @@ def hero():
     st.html(f'''<section class="hero"><h1 class="visually-hidden">SceneSound</h1>{metal_wordmark()}
       <div class="hero-copy"><p class="tagline">Describe your scene. Create its soundtrack.</p>
       <ol class="workflow" aria-label="How to use SceneSound">
-        <li><span>1</span>Describe</li><li><span>2</span>Review prompt</li><li><span>3</span>Generate</li><li><span>4</span>Compare &amp; choose</li>
+        <li><span>1</span>Describe</li><li><span>2</span>Review prompt</li><li><span>3</span>Generate</li><li><span>4</span>Edit</li><li><span>5</span>Compare &amp; choose</li>
       </ol></div>
     </section>''', unsafe_allow_javascript=True)
 
