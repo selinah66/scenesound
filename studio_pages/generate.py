@@ -7,7 +7,7 @@ from studio_state import inputs, signature
 from audio_catalog import choose_audio, audio_name
 from audio_playback import play_audio
 from studio_pages.revisions import (
-    history, remember_version, complete_revision, begin_prompt_edit, render as revision_controls,
+    history, remember_version, complete_revision, begin_prompt_edit, saved_history_controls, render as revision_controls,
 )
 
 
@@ -65,6 +65,7 @@ def render(project, root, pages):
             if len(history(project)) >= 2:
                 st.page_link(pages['compare'], label='Compare your versions →')
     revision_controls(project, state, pages=pages)
+    saved_history_controls(project)
     with st.expander('Use existing audio instead'):
         st.caption('Open saved audio from Saved project files in the sidebar, or upload a soundtrack you already have.')
         uploaded = st.file_uploader('Upload audio', type=['mp3', 'wav', 'm4a', 'ogg', 'flac'], key='existing_audio_upload')

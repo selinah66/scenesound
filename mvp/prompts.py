@@ -187,6 +187,9 @@ def validate_prompt(prompt: str | None, duration: int) -> dict:
     errors: list[str] = []
     warnings: list[str] = []
 
+    if prompt is not None and not isinstance(prompt, str):
+        errors.append('The generation prompt must be text.')
+
     text = "" if prompt is None else str(prompt)
     stripped = text.strip()
     if not stripped:

@@ -11,6 +11,7 @@ from firebase_backend import BackendError, _clients, get_project
 from mvp.generation_usage import daily_limit, daily_ref, utc_day
 from mvp.audio import StableAudioError, fetch_audio_result, start_audio_generation
 from audio_metadata import version_metadata
+from mvp.prompts import validate_prompt
 
 
 ACTIVE = {"submitting", "pending", "uncertain"}
@@ -87,6 +88,13 @@ def _current(session, project_id, expected_time):
 def submit(session, project_id, expected_time, prompt, duration, signature, api_key,
            *, parent_version_id=None, feedback=""):
     project = get_project(session, project_id)  # Uses require_user and checks the project's owner.
+    validation = validate_prompt(prompt, duration)
+    if not validation['valid']:
+        raise ValueError(' '.join(validation['errors']))
+    if (not isinstance(signature, (tuple, list)) or len(signature) != 4
+            or any(not isinstance(item, str) for item in signature[:3])
+            or signature[3] != duration):
+        raise ValueError('Use matching scene, mood, audio type and duration details.')
     _, db = _clients()
     slot = db.collection("projects").document(project_id).collection("generation").document("current")
     if not isinstance(feedback, str) or len(feedback) > 10000:

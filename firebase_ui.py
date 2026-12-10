@@ -13,6 +13,7 @@ from firebase_backend import (
     list_projects,
     require_user,
     sign_in,
+    sign_up,
     sign_out,
     update_display_name,
 )
@@ -21,6 +22,13 @@ from firebase_backend import (
 def _log_out():
     """Always clear local private data, even if remote invalidation fails."""
     message = "You have signed out. Unsaved work in this session was cleared."
+    project_id = st.session_state.get('active_project_id')
+    if project_id and st.session_state.get('_workspace_loaded') == project_id:
+        try:
+            from project_state import sync
+            sync(st.session_state, project_id)
+        except Exception:
+            message = 'Signed out. Some draft changes could not be saved; previously saved project files remain available.'
     try:
         sign_out(st.session_state.get("firebase_session"))
     except Exception:
@@ -40,6 +48,10 @@ def _activate_project(project_id):
     session = st.session_state["firebase_session"]
     # Recheck ownership on the server before changing the active project.
     project = get_project(session, project_id)
+    previous_id = st.session_state.get('active_project_id')
+    if previous_id and st.session_state.get('_workspace_loaded') == previous_id:
+        from project_state import sync
+        sync(st.session_state, previous_id)
     user_id = st.session_state["firebase_user_id"]
     st.session_state.clear()
     st.session_state.update({
@@ -56,6 +68,7 @@ def _login_form(slot):
     with slot.container():
         st.subheader("Sign in to SceneSound")
         st.caption("Open your projects and start shaping the sound of your scene.")
+        mode = st.radio('Account access', ['Sign in', 'Create account'], horizontal=True, key='account_mode')
         notice_slot = st.empty()
         notice = st.session_state.pop("account_notice", None)
         if notice:
@@ -65,16 +78,20 @@ def _login_form(slot):
         if error:
             error_slot.error(error)
         with st.form("account_login", clear_on_submit=True):
+            name = st.text_input('Display name (optional)', max_chars=80) if mode == 'Create account' else ''
             email = st.text_input("Email", key="account_email")
             password = st.text_input("Password", type="password", key="account_password")
-            submitted = st.form_submit_button("Sign in", type="primary")
-        st.caption("Use an account created in this project's Firebase Authentication console.")
+            confirm = st.text_input('Confirm password', type='password') if mode == 'Create account' else None
+            submitted = st.form_submit_button(mode, type="primary")
+        st.caption('New to SceneSound? Choose Create account. Use at least 8 characters for your password.')
     if submitted:
         slot.empty()
         try:
             with slot.container():
                 with st.spinner("Signing in…"):
-                    session = sign_in(email, password)
+                    if mode == 'Create account' and password != confirm:
+                        raise BackendError('The passwords do not match.')
+                    session = sign_up(email, password, name) if mode == 'Create account' else sign_in(email, password)
         except BackendError as error:
             st.session_state["account_login_error"] = str(error)
         except Exception:
@@ -201,6 +218,9 @@ def require_workspace():
                 st.error(str(error))
             except Exception:
                 st.error("The project could not be created or opened. Check your project list before retrying.")
+
+        from project_tools_ui import show_restore_tools
+        show_restore_tools(session)
 
     if profile.get("role") == "admin" and st.session_state.get("show_generation_admin"):
         from admin_generation_ui import show_generation_dashboard

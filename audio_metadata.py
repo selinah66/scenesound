@@ -7,6 +7,7 @@ FIELDS = {
     "feedback": 10000,
     "generation_id": 200,
     "attempt_id": 200,
+    "edit_id": 120,
 }
 
 

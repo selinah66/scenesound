@@ -1,0 +1,9 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // The Python server checks ownership and uses its service account.
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

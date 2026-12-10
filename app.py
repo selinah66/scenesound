@@ -4,7 +4,10 @@ import streamlit as st
 from audio_catalog import audio_records
 from comparison_ui import remember_completed
 from editing_workspace import show_sound_workspace
-from firebase_ui import require_workspace
+from firebase_ui import require_workspace, _log_out
+from firebase_backend import BackendError
+from project_state import initialize, sync
+from project_tools_ui import show_project_tools
 from media_ui import show_saved_media
 from studio_pages import home, scene, generate, preview, edit, compare
 from studio_state import inputs
@@ -24,14 +27,36 @@ pages = {
     'compare': st.Page(lambda: compare.render(project, ROOT, pages), title='Compare (optional)', url_path='compare'),
 }
 current = st.navigation(list(pages.values()), position='top')
-with st.container(key='studio_brand_row'):
-    intro(paged=True)
 is_home = current.url_path in ('', 'home')
+with st.container(key='studio_brand_row'):
+    brand, account = st.columns([3, 1])
+    with brand:
+        intro(paged=True)
+    with account:
+        if st.session_state.get('firebase_session'):
+            if is_home and st.button('Open studio', key='header_workspace'):
+                st.switch_page(pages['scene'])
+            if st.button('Sign out', key='header_logout'):
+                _log_out()
+        elif st.button('Sign in / Create account', key='header_signin'):
+            st.switch_page(pages['scene'])
 if is_home:
     # No authentication, project listing or private-media work on the home page.
     current.run()
 else:
     project = require_workspace()
+    try:
+        initialize(st.session_state, project['id'])
+    except BackendError as error:
+        st.error(str(error))
+        if st.button('Retry loading project details'):
+            st.rerun()
+        st.stop()
+    except Exception:
+        st.error('Saved project details are unavailable. Retry before editing this project.')
+        if st.button('Retry project connection'):
+            st.rerun()
+        st.stop()
     state = inputs(st.session_state, project['id'])
     editing = current.url_path == 'edit'
     for key in list(st.session_state):
@@ -42,19 +67,31 @@ else:
             st.session_state[key] = st.session_state[key]
     st.caption(f"Project: {project['title']}")
     with st.sidebar:
+        show_project_tools(project)
         show_saved_media(project)
+    if error := st.session_state.get('_workspace_save_error'):
+        st.warning(error)
     if result := st.session_state.get('audio_result'):
         remember_completed(project, result)
     st.html('<style>.st-key-studio_editor_mount{' + ('display:block' if editing else 'display:none') + '}</style>')
-    with st.container(key='studio_page_content'):
-        current.run()
-    with st.container(key='studio_editor_mount'):
-        with st.container(key='editor_video_status'):
-            info = inspect_uploaded_video(state['video']) if editing else st.session_state.get('uploaded_video_probe')
-        show_sound_workspace(project, completed=list(audio_records(st.session_state, project['id']).values()),
-                             video=state['video'], video_info=info, video_name=state['video_name'],
-                             opened=st.session_state.get('opened_saved_media'), active=editing)
-        if editing:
-            from studio_pages.edit import result_actions
-            result_actions(project, pages)
+    try:
+        with st.container(key='studio_page_content'):
+            current.run()
+        with st.container(key='studio_editor_mount'):
+            with st.container(key='editor_video_status'):
+                info = inspect_uploaded_video(state['video']) if editing else st.session_state.get('uploaded_video_probe')
+            show_sound_workspace(project, completed=list(audio_records(st.session_state, project['id']).values()),
+                                 video=state['video'], video_info=info, video_name=state['video_name'],
+                                 opened=st.session_state.get('opened_saved_media'), active=editing)
+            if editing:
+                from studio_pages.edit import result_actions
+                result_actions(project, pages)
+    finally:
+        try:
+            sync(st.session_state, project['id'])
+        except BackendError as error:
+            st.session_state['_workspace_save_error'] = str(error)
+        except Exception:
+            st.session_state['_workspace_save_error'] = 'Project autosave could not be confirmed. Use Save project now or download a backup before leaving.'
+
 closing(paged=True)

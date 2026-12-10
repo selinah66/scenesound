@@ -31,6 +31,8 @@
   let intent = 0;
   let lastHeight = 0;
   let seeded = false;
+  let libraryLoaded = false;
+  let savedLibrary = {assignments: {}, names: {}};
   let exportUrl;
   let queuedRequest = Promise.resolve();
   const video = $("scene-video");
@@ -110,13 +112,25 @@
   function addAudio(source, name, kind, toTrack) {
     if (!toTrack && tracks.length >= maxTracks) throw new Error("Use up to eight soundtrack tracks.");
     const track = toTrack || {id: uid(), name, kind, volume: 100, mute: false, solo: false};
-    storeTake(track, defaultClip(source), name, binFor(source.mood));
+    const stable = String(source.version || source.id);
+    const bin = savedLibrary.assignments[stable];
+    storeTake(track, defaultClip(source), savedLibrary.names[stable] || name,
+      bins.has(bin) ? bin : binFor(source.mood));
     if (!toTrack) tracks.push(track);
     selected = track.id;
   }
 
   async function update(configUpdate) {
     config = configUpdate;
+    if (!libraryLoaded) {
+      libraryLoaded = true;
+      const library = config.library || {};
+      if (Array.isArray(library.bins) && library.bins.length) {
+        bins.clear();
+        for (const [id, name] of library.bins) bins.set(id, name);
+      }
+      savedLibrary = {assignments: {...(library.assignments || {})}, names: {...(library.names || {})}};
+    }
     // The common app frame keeps this component mounted between pages. Pause
     // hidden playback while retaining all tracks, takes and unsaved edits.
     if (config.active === false) stop();
@@ -446,6 +460,21 @@
     });
   }
 
+  async function persistLibrary() {
+    const assignments = {...savedLibrary.assignments};
+    const names = {...savedLibrary.names};
+    for (const take of takes.values()) {
+      const source = sources.get(take.clip.source);
+      const stable = String(source?.version || source?.id || "");
+      if (stable) {assignments[stable] = take.bin; names[stable] = take.name;}
+    }
+    for (const mix of mixes.values()) {assignments[mix.id] = mix.bin; names[mix.id] = mix.name;}
+    const library = {bins: [...bins], assignments, names};
+    const result = await request("library", {library});
+    savedLibrary = {assignments, names};
+    notice(result.message);
+  }
+
   async function blobBase64(blob) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -649,6 +678,7 @@
   $("move-bin").onchange = event => {
     takes.get(selection().take).bin = event.target.value;
     drawLibrary();
+    void persistLibrary().catch(error => notice(error.message));
   };
   $("take-history").onclick = event => {
     const item = event.target.closest("[data-take]");
@@ -685,6 +715,7 @@
     if (!id) return;
     (takes.get(id) || mixes.get(id)).bin = event.target.value;
     draw();
+    void persistLibrary().catch(error => notice(error.message));
   };
   $("name-form").onsubmit = async event => {
     event.preventDefault();
@@ -694,6 +725,7 @@
     button.disabled = true;
     try {
       await nameAction(name, $("name-bin").value);
+      await persistLibrary();
       $("name-dialog").close();
       draw();
     } catch (error) { $("name-error").textContent = error.message; }

@@ -10,6 +10,17 @@ from mvp.generation_usage import admin_report
 
 def show_generation_dashboard(session):
     st.subheader("Generation dashboard")
+    if st.button('Run readiness diagnostics', key='admin_readiness'):
+        from health_checks import local_checks, service_checks
+        try:
+            checks = [*local_checks(), *service_checks(session)]
+            st.dataframe(checks, hide_index=True)
+            if all(row['ok'] for row in checks):
+                st.success('Readiness checks passed. Live browser and generation checks are separate.')
+            else:
+                st.warning('One or more checks failed. See the list above.')
+        except BackendError as error:
+            st.error(str(error))
     try:
         report = admin_report(session)
     except BackendError as error:

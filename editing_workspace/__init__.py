@@ -14,6 +14,7 @@ import streamlit as st
 from streamlit.components.v1 import declare_component
 
 from cloud_storage import CloudStorageError, save_audio
+from firebase_backend import BackendError
 from comparison_ui import remember_completed
 from scene_preview import PreviewError, create_preview
 from audio_metadata import version_metadata
@@ -95,7 +96,7 @@ def _record(project, record, index, *, seed, state=None):
         "Ambience": "Ambience", "Instrumental music": "Music", "Sound effect": "Action & Foley",
     }.get(requested_type, "Music")
     filename = record.get("filename", "soundtrack.wav")
-    version = record.get("id") or record.get("generation_id") or record.get("version") or record.get("edit_id")
+    version = record.get("generation_id") or record.get("edit_id") or record.get("id") or record.get("version")
     digest = sha256(record["data"])
     digest.update(str(version or "").encode())
     source_id = digest.hexdigest()
@@ -145,6 +146,20 @@ def _picture(project, state, video, info, display_name):
 
 def _handle_edit(event, project, picture, video, *, cloud):
     action = event.get("action")
+    if action == 'library':
+        from project_state import validate_library, save_document, sync_library_media, apply_library_labels
+        pid = project['id']
+        clean = validate_library(event.get('library'))
+        if cloud:
+            version = save_document(st.session_state['firebase_session'], pid, clean,
+                                    st.session_state.get(f'{pid}_editor_library_version'), 'library')
+            st.session_state[f'{pid}_editor_library_version'] = version
+        st.session_state[f'{pid}_editor_library'] = clean
+        apply_library_labels(st.session_state, pid, clean)
+        if cloud:
+            sync_library_media(st.session_state['firebase_session'], pid, clean)
+            st.session_state.pop('saved_media_index', None)
+        return {'message': 'Mood bins and version labels saved to this project.' if cloud else 'Mood organization updated for this demo session.'}
     if action == "decode":
         encoded = event.get("audio")
         if not isinstance(encoded, str) or len(encoded) > 4 * ((MAX_INPUT_BYTES + 2) // 3):
@@ -253,6 +268,7 @@ def show_sound_workspace(project, *, completed=(), video=None, video_info=None, 
             "title": project.get("title", "SceneSound project"), "maxSeconds": MAX_SECONDS,
             "audio": audio, "picture": picture, "cloud": cloud, "demo": demo,
             "active": active,
+            "library": st.session_state.get(f'{project_id}_editor_library', {}),
         },
         response=response, key=f"sound_workspace_{project_id}", default=None,
     )
@@ -263,7 +279,7 @@ def show_sound_workspace(project, *, completed=(), video=None, video_info=None, 
         return
     try:
         result = _handle_edit(event, project, picture, video, cloud=cloud)
-    except (WorkspaceError, PreviewError, CloudStorageError) as error:
+    except (WorkspaceError, PreviewError, CloudStorageError, BackendError) as error:
         result = {"error": str(error)}
     state["response"] = {"id": request_id, **result}
     st.rerun()

@@ -100,3 +100,9 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:20px;pa
 .st-key-studio_brand_row{position:relative;clear:both;margin:0 0 20px}
 .studio-brand{position:static;padding-top:8px}
 .studio-brand nav{flex-wrap:wrap;row-gap:8px}
+/* Account actions sit beside the brand, beneath native page navigation. */
+.st-key-studio_brand_row [data-testid="stButton"] button{min-height:42px}
+@media(max-width:640px){
+ .st-key-studio_brand_row .studio-brand-note{display:none}
+ .st-key-studio_brand_row [data-testid="stButton"] button{font-size:12px;padding:6px 10px}
+}

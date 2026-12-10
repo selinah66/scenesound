@@ -70,11 +70,15 @@ def sign_in(email, password):
         claims = auth.verify_id_token(id_token, app=app, check_revoked=True)
     except Exception:
         raise BackendError("Firebase could not verify this sign-in. Check the project configuration.") from None
+    return _create_session(claims, db, id_token=id_token)
+
+
+def _create_session(claims, db, display_name="", *, id_token):
     uid = claims["uid"]
     profile_ref = db.collection("profiles").document(uid)
     try:
         profile_ref.create({
-            "display_name": "", "role": "client", "created_at": firestore.SERVER_TIMESTAMP,
+            "display_name": display_name, "role": "client", "created_at": firestore.SERVER_TIMESTAMP,
         })
     except AlreadyExists:
         pass  # Signing in again must not replace an existing role or profile.
@@ -86,6 +90,38 @@ def sign_in(email, password):
     })
     # No password or refresh token is stored. Reauthentication is required on expiry.
     return {"id_token": id_token, "session_token": session_token}
+
+
+def sign_up(email, password, display_name=""):
+    """Register through Firebase's public password policy; new roles are client-only."""
+    if not isinstance(email, str) or "@" not in email or len(email.strip()) > 254:
+        raise BackendError("Enter a valid email address.")
+    if not isinstance(password, str) or not 8 <= len(password) <= 128:
+        raise BackendError("Use a password of 8–128 characters.")
+    if not isinstance(display_name, str) or len(display_name.strip()) > 80:
+        raise BackendError("Keep your display name under 81 characters.")
+    import streamlit as st
+    try:
+        api_key = st.secrets["firebase"]["web_api_key"]
+    except Exception:
+        raise BackendError("Account creation is unavailable. Ask the team to check Firebase configuration.") from None
+    app, db = _clients()
+    try:
+        response = requests.post(
+            "https://identitytoolkit.googleapis.com/v1/accounts:signUp", params={"key": api_key},
+            json={"email": email.strip(), "password": password, "returnSecureToken": True}, timeout=(5, 20),
+        )
+    except requests.RequestException:
+        raise BackendError("Account creation could not be confirmed. Try signing in before creating it again.") from None
+    if response.status_code != 200:
+        raise BackendError("Account creation was not completed. Try signing in if you already registered, or check the project's password policy.")
+    try:
+        claims = auth.verify_id_token(response.json()["idToken"], app=app, check_revoked=True)
+    except Exception:
+        raise BackendError("Your account may exist, but sign-in could not be confirmed. Try signing in.") from None
+    session = _create_session(claims, db, display_name.strip(), id_token=response.json()["idToken"])
+    session["id_token"] = response.json()["idToken"]
+    return session
 
 
 def require_user(session):
