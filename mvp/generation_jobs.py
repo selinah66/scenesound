@@ -10,6 +10,7 @@ from cloud_storage import CloudStorageError, save_audio
 from firebase_backend import BackendError, _clients, get_project
 from mvp.generation_usage import daily_limit, daily_ref, utc_day
 from mvp.audio import StableAudioError, fetch_audio_result, start_audio_generation
+from audio_metadata import version_metadata
 
 
 ACTIVE = {"submitting", "pending", "uncertain"}
@@ -100,6 +101,10 @@ def submit(session, project_id, expected_time, prompt, duration, signature, api_
         "started_at": firestore.SERVER_TIMESTAMP, "provider_id": None, "media_id": None,
         "message": "", "issue": "",
     }
+    job["mood"] = str(signature[1]) if len(signature) > 1 else ""
+    job["version_name"] = f"{job['mood'] + ' · ' if job['mood'] else ''}Take {job['attempt_id'][:6]}"
+    # Validate the shared metadata contract before reserving quota or submitting.
+    version_metadata(job)
     _reserve(db, slot, expected_time, job)
     reserved = slot.get()
     current = reserved.to_dict() or {}
@@ -151,7 +156,8 @@ def check(session, project_id, expected_time, api_key):
             _write(snapshot, {"issue": ""})
         return None
     try:
-        media_id = save_audio(session, project_id, audio, prompt=job["prompt"], duration=job["duration"])
+        media_id = save_audio(session, project_id, audio, prompt=job["prompt"], duration=job["duration"],
+                              metadata=version_metadata(job))
     except CloudStorageError:
         if job.get("issue") != "Private audio save interrupted":
             _write(snapshot, {"issue": "Private audio save interrupted"})

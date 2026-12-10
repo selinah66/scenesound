@@ -1,5 +1,10 @@
 /* Design tokens are embedded before this file; no static CSS import needed. */
 :root { --card-pad:24px; }
+.studio-brand{padding-bottom:12px;margin-bottom:8px}
+.studio-brand-note{color:var(--color-muted);font-size:13px}
+.st-key-studio_editor_mount{min-width:0;width:100%;margin-top:12px}
+.st-key-studio_page_actions{padding:16px 0}
+.st-key-studio_page_content h2{margin-top:8px}
 .stApp,[data-testid=stAppViewContainer]{background:var(--color-bg);color:var(--color-ink);font-family:var(--font-text)}
 [data-testid=stHeader]{background:transparent}
 [data-testid=stMainBlockContainer]{max-width:var(--container-wide);padding:24px var(--page-pad) 48px;margin:auto}

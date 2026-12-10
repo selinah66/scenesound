@@ -1,4 +1,4 @@
-"""Presentation components for the single-page SceneSound workspace."""
+"""Shared branding and presentation components for the SceneSound studio."""
 from pathlib import Path
 from html import escape
 import base64
@@ -37,7 +37,13 @@ def section_header(kicker, title, lead):
     return f'<div class="section-header"><span class="label">{kicker}</span><h2>{title}</h2><p class="lead">{lead}</p></div>'
 
 
-def intro():
+def intro(*, paged=False):
+    if paged:
+        st.html('''<header class="site-header studio-brand"><nav aria-label="SceneSound brand">
+          <span class="logo"><i aria-hidden="true"></i>SceneSound</span>
+          <span class="studio-brand-note">Your scene. Your soundtrack.</span>
+        </nav></header>''')
+        return
     links = '<a href="#scene-direction">Scene</a><a href="#sound-prompt-editor">Prompt</a><a href="#soundtrack">Generate</a><a href="#edit-soundtrack">Edit</a><a href="#compare">Compare</a><a href="#example">Example</a>'
     st.html(f'''<header class="site-header"><nav aria-label="Main navigation">
       <a class="logo" href="#scene-direction"><i aria-hidden="true"></i>SceneSound</a>
@@ -46,11 +52,14 @@ def intro():
     </nav></header>''')
 
 
-def hero():
+def hero(*, paged=False):
+    steps = (['Scene &amp; prompt', 'Generate', 'Edit', 'Compare &amp; export'] if paged else
+             ['Describe', 'Review prompt', 'Generate', 'Edit', 'Compare &amp; choose'])
+    workflow = ''.join(f'<li><span>{i}</span>{label}</li>' for i, label in enumerate(steps, 1))
     st.html(f'''<section class="hero"><h1 class="visually-hidden">SceneSound</h1>{metal_wordmark()}
       <div class="hero-copy"><p class="tagline">Describe your scene. Create its soundtrack.</p>
       <ol class="workflow" aria-label="How to use SceneSound">
-        <li><span>1</span>Describe</li><li><span>2</span>Review prompt</li><li><span>3</span>Generate</li><li><span>4</span>Edit</li><li><span>5</span>Compare &amp; choose</li>
+        {workflow}
       </ol></div>
     </section>''', unsafe_allow_javascript=True)
 
@@ -82,7 +91,7 @@ def features():
 def example_demo(root):
     with st.container(key="example_panel"):
         st.html('<h2 id="example">Example</h2>')
-        st.caption("Demo — no API call. Two prerecorded sound directions for the same scene. Try comparison demo above to switch between them.")
+        st.caption("Demo — no API call. Two prerecorded sound directions for the same scene. Open Compare & export and choose Try comparison demo to switch between them.")
         picture, sound = st.columns(2)
         with picture:
             st.subheader("Prototype 3 sample scene")
@@ -99,5 +108,8 @@ def example_demo(root):
             unsafe_allow_javascript=True)
 
 
-def closing():
-    st.html('<footer><span>SceneSound</span><a href="#scene-direction">Back to studio</a></footer>')
+def closing(*, paged=False):
+    if paged:
+        st.html('<footer><span>SceneSound</span><span>TAC 459 · Sound studio</span></footer>')
+    else:
+        st.html('<footer><span>SceneSound</span><a href="#scene-direction">Back to studio</a></footer>')

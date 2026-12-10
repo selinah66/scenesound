@@ -21,15 +21,25 @@ def remember_version(state, result):
         raise ValueError("Add a completed audio version first.")
     signature = result.get("signature") or ()
     result = {**result, "parent_version_id": result.get("parent_version_id", result.get("parent_version"))}
-    metadata = {key: result.get(key) for key in
-                ("prompt", "generation_id", "parent_version_id", "id", "filename")}
+    # Storage IDs and editable names must not turn a reopened track into a new
+    # take. Provider IDs distinguish generated takes; legacy/uploaded versions
+    # fall back to their bytes and original descriptive fields.
+    metadata = ({"generation_id": result["generation_id"]} if result.get("generation_id") else
+                {key: result.get(key) for key in ("prompt", "parent_version_id", "filename")})
     identity = sha256(result["data"] + json.dumps(metadata, sort_keys=True, default=str).encode()).hexdigest()
     if identity not in state["versions"]:
         state["versions"][identity] = {
             **result, "version_id": identity,
-            "name": result.get("name") or result.get("filename") or "Untitled soundtrack",
+            "name": result.get("name") or result.get("version_name") or result.get("filename") or "Untitled soundtrack",
             "mood": result.get("mood") or (signature[1] if len(signature) > 1 else "Unspecified"),
         }
+    else:
+        existing = state["versions"][identity]
+        # Enrich a generated version when its owner-checked saved record opens,
+        # while preserving any unsaved name edit in the current session.
+        for field in ("id", "mood", "version_name", "feedback", "parent_version_id", "attempt_id"):
+            if result.get(field) is not None:
+                existing[field] = result[field]
     return identity
 
 

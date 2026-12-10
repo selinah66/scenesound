@@ -3,6 +3,7 @@
 import streamlit as st
 
 from cloud_storage import CloudStorageError, list_media, load_media, save_audio, save_video
+from audio_metadata import version_metadata
 
 
 def _saved():
@@ -20,6 +21,7 @@ def save_audio_button(project, result, *, key, label="Save audio to project"):
                     filename=result["filename"], mime=result["mime"],
                     prompt=result.get("prompt", ""), duration=result.get("duration"),
                     source=result.get("source", "generated"),
+                    metadata=version_metadata(result),
                 )
         except CloudStorageError as error:
             st.error(str(error))
@@ -79,7 +81,7 @@ def show_saved_media(project):
         selected = st.selectbox(
             "Choose a saved file", options=list(lookup), key="saved_media_choice",
             format_func=lambda key: (
-                f"{lookup[key]['filename']} · {lookup[key]['source']} · {key[:6]}"
+                f"{lookup[key].get('version_name') or lookup[key]['filename']} · {lookup[key]['source']} · {key[:6]}"
             ),
         )
         if st.button("Open saved file", key="open_saved_media"):
@@ -102,6 +104,11 @@ def show_saved_media(project):
             st.write(f"Opened: {saved['filename']}")
             if saved["kind"] == "audio":
                 st.audio(saved["data"], format=saved["mime"])
+                st.caption(f"Mood: {saved.get('mood') or 'Unspecified'}")
+                if saved.get("parent_version_id"):
+                    st.caption(f"Revised from: {saved['parent_version_id']}")
+                if saved.get("feedback"):
+                    st.write("Revision request:", saved["feedback"])
             else:
                 st.video(saved["data"])
             st.download_button(
