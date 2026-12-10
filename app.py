@@ -14,6 +14,7 @@ from ui.components import intro, hero, about, features, example_demo, closing, l
 from firebase_ui import require_workspace
 from media_ui import save_audio_button, show_saved_media
 from video_preview_ui import inspect_uploaded_video, show_video_preview
+from comparison_ui import remember_completed, show_comparison
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title="SceneSound · Sound studio", page_icon="🎬", layout="wide")
@@ -187,6 +188,8 @@ with st.container(key="soundtrack_panel"):
                 if audio_bytes is None:
                     st.info("Still generating. Wait a moment, then click Check generation status again. This checks the same request.")
                 else:
+                    if st.session_state.get("audio_result"):
+                        remember_completed(project, st.session_state["audio_result"])
                     st.session_state["audio_result"] = {
                         **st.session_state.get("audio_request", {}),
                         "data": audio_bytes,
@@ -195,6 +198,7 @@ with st.container(key="soundtrack_panel"):
                         "source": "generated",
                         "generation_id": job_id,
                     }
+                    remember_completed(project, st.session_state["audio_result"])
                     st.session_state.pop("stable_audio_generation_id", None)
                     st.session_state.pop("audio_request", None)
                     # Refresh the Generate button's disabled state.
@@ -282,6 +286,7 @@ with st.container(key="soundtrack_panel"):
         show_preview(video, st.session_state["test_audio_result"], "test")
 
 show_saved_media(project)
+show_comparison(project, video_bytes)
 
 features()
 example_demo(ROOT)
