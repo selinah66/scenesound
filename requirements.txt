@@ -2,5 +2,4 @@ streamlit>=1.67,<2
 scikit-learn>=1.5,<2
 requests>=2.32,<3
 av>=14,<18
-numpy>=1.25,<3
 firebase-admin

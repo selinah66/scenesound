@@ -1,0 +1,764 @@
+/* Prototype 1's monitor, take library, track inspector and timeline. */
+"use strict";
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const A = window.WorkspaceAudio;
+  const escape = value => String(value ?? "").replace(/[&<>"']/g, char => (
+    {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[char]
+  ));
+  const uid = () => crypto.randomUUID();
+  const copy = value => structuredClone(value);
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+  const maxTracks = 8;
+  const maxTakes = 30;
+  const maxMixes = 12;
+  const bins = new Map(Object.entries({
+    unsorted: "Unsorted", calm: "Calm", tense: "Tense",
+    melancholic: "Melancholic", joyful: "Joyful", urgent: "Urgent",
+  }));
+  const sources = new Map();
+  const takes = new Map();
+  const mixes = new Map();
+  const requests = new Map();
+  const media = new Map();
+  let tracks = [];
+  let original, config, picture, selected, parentVersion, playing, nameAction, targetTrack;
+  let filter = "all";
+  let inspector = "clip";
+  let head = 0;
+  let frame;
+  let intent = 0;
+  let lastHeight = 0;
+  let seeded = false;
+  let exportUrl;
+  let queuedRequest = Promise.resolve();
+  const video = $("scene-video");
+
+  const notice = message => {$("notice").textContent = message;};
+  const selection = () => tracks.find(track => track.id === selected);
+  const allTracks = () => original ? [original, ...tracks] : tracks;
+  const total = () => Math.max(
+    1, picture?.seconds || 0, ...allTracks().map(track => sources.get(track.clip.source).seconds),
+  );
+  const time = seconds => {
+    const tenths = Math.round(seconds * 10);
+    return String(Math.floor(tenths / 600)).padStart(2, "0") + ":" +
+      ((tenths % 600) / 10).toFixed(1).padStart(4, "0");
+  };
+  const post = (type, data = {}) => window.parent.postMessage(
+    {isStreamlitMessage: true, type: "streamlit:" + type, ...data}, "*",
+  );
+
+  function resize() {
+    const height = Math.ceil(document.querySelector(".workspace").getBoundingClientRect().height) + 4;
+    if (height !== lastHeight) {
+      post("setFrameHeight", {height});
+      lastHeight = height;
+    }
+  }
+
+  function request(action, payload) {
+    const next = queuedRequest.then(() => new Promise((resolve, reject) => {
+      const id = uid();
+      const timeout = setTimeout(() => {
+        requests.delete(id);
+        reject(new Error("The workspace did not receive a response. Try again."));
+      }, 195000);
+      requests.set(id, {resolve, reject, timeout});
+      post("setComponentValue", {dataType: "json", value: {id, action, ...payload}});
+    }));
+    queuedRequest = next.catch(() => {});
+    return next;
+  }
+
+  async function sourceFor(record, file) {
+    if (sources.has(record.id)) return sources.get(record.id);
+    if (sources.size >= maxTakes) throw new Error("This workspace has reached its audio source limit.");
+    const response = file ? null : await fetch(record.url);
+    if (response && !response.ok) throw new Error("This source could not be loaded. Open it again from the project.");
+    const bytes = file ? await file.arrayBuffer() : await response.arrayBuffer();
+    const buffer = await A.decode(bytes, config.maxSeconds);
+    const source = {...record, buffer, seconds: buffer.duration, peaks: A.peaks(buffer)};
+    sources.set(record.id, source);
+    return source;
+  }
+
+  const defaultClip = source => ({source: source.id, start: 0, end: source.seconds, fadeIn: 0, fadeOut: 0});
+  const binFor = value => [...bins].find(([, name]) => name.toLowerCase() === String(value).toLowerCase())?.[0] || "unsorted";
+
+  function storeTake(track, clip, name, bin) {
+    if (takes.size >= maxTakes) throw new Error("This workspace has reached its saved take limit.");
+    const take = {id: uid(), track: track.id, kind: track.kind, name, bin, clip: copy(clip)};
+    takes.set(take.id, take);
+    track.take = take.id;
+    track.clip = copy(clip);
+    return take;
+  }
+
+  function addAudio(source, name, kind, toTrack) {
+    if (!toTrack && tracks.length >= maxTracks) throw new Error("Use up to eight soundtrack tracks.");
+    const track = toTrack || {id: uid(), name, kind, volume: 100, mute: false, solo: false};
+    storeTake(track, defaultClip(source), name, binFor(source.mood));
+    if (!toTrack) tracks.push(track);
+    selected = track.id;
+  }
+
+  async function update(configUpdate) {
+    config = configUpdate;
+    $("project-name").textContent = config.title;
+    for (const record of config.audio) media.set(record.id, record);
+    if (config.picture?.id !== picture?.id) {
+      stop(true);
+      picture = config.picture;
+      original = null;
+      if (picture) video.src = picture.url;
+      else video.removeAttribute("src");
+      video.hidden = !picture;
+      $("empty-video").hidden = Boolean(picture);
+      $("video-name").textContent = picture?.name || "";
+      if (picture?.original) {
+        try {
+          const sound = await sourceFor(picture.original);
+          original = {id: "original", name: "Original audio", kind: "Source from footage",
+            volume: 100, mute: false, solo: false, clip: defaultClip(sound)};
+        } catch (_) {
+          notice("The footage is available. Its audio could not be decoded.");
+        }
+      }
+    }
+    if (!seeded && media.size) {
+      seeded = true;
+      for (const record of [...media.values()].filter(item => item.seed).slice(0, maxTracks)) {
+        try {
+          const source = await sourceFor(record);
+          addAudio(source, record.name, record.kind, null);
+        } catch (error) {
+          notice(error.message);
+        }
+      }
+      selected = tracks[0]?.id;
+    }
+    if ($("notice").textContent === "Opening workspace…") {
+      notice(config.demo ? "Demo audio · edit and compare without generation credits." :
+        "Select a clip to edit it. Saving a take keeps the previous take available.");
+    }
+    draw();
+  }
+
+  function options(id) {
+    return [...bins].map(([key, label]) => (
+      `<option value="${key}" ${id === key ? "selected" : ""}>${escape(label)}</option>`
+    )).join("");
+  }
+
+  function drawLibrary() {
+    const items = [...takes.values(), ...mixes.values()].reverse();
+    const bin = (id, name) => {
+      const count = id === "all" ? items.length : items.filter(item => item.bin === id).length;
+      return `<div class="bin-row"><button class="bin" data-bin="${id}" aria-pressed="${filter === id}"><span>${escape(name)}</span><span>${count}</span></button>` +
+        (id === "all" ? "" : `<button class="icon" data-bin-rename="${id}" aria-label="Rename ${escape(name)} mood bin">✎</button>`) + "</div>";
+    };
+    $("bins").innerHTML = bin("all", "All moods") + [...bins].map(([id, name]) => bin(id, name)).join("");
+    const visible = items.filter(item => filter === "all" || item.bin === filter);
+    $("asset-count").textContent = visible.length;
+    $("asset-list").innerHTML = visible.map(item => {
+      const isMix = mixes.has(item.id);
+      const seconds = isMix ? item.duration : item.clip.end - item.clip.start;
+      const details = isMix ? "Full mix" : item.kind;
+      const actions = isMix
+        ? `<button class="text-button" data-compare="${item.id}">Add to comparison</button>` +
+          (config.cloud ? `<button class="text-button" data-cloud="${item.id}">Save WAV to project</button>` : "")
+        : "";
+      return `<article class="asset"><h3>${escape(item.name)}</h3><p class="help">${escape(details)} · ${seconds.toFixed(1)}s</p>
+        <div class="actions"><button class="text-button" data-use="${item.id}">${isMix ? "Open mix" : "Use in mix"}</button>
+        <button class="text-button" data-rename="${item.id}">Rename</button>${actions}</div>
+        <select data-file="${item.id}" aria-label="Move ${escape(item.name)} to mood bin">${options(item.bin)}</select></article>`;
+    }).join("") || '<p class="help">No takes or mixes in this bin yet.</p>';
+  }
+
+  function waveform(clip, full = false) {
+    const source = sources.get(clip.source);
+    const values = source.peaks.map((peak, i, array) => ({peak, at: (i + .5) * source.seconds / array.length}));
+    const bars = full ? values : values.filter(bar => bar.at >= clip.start && bar.at <= clip.end);
+    return '<div class="wave" aria-hidden="true">' + bars.map(({peak, at}) =>
+      `<i class="${(at < clip.start || at > clip.end) ? "outside" : ""}" style="height:${12 + peak * 85}%"></i>`,
+    ).join("") + "</div>";
+  }
+
+  function clipStyle(clip, length) {
+    return `left:${100 * clip.start / length}%;width:${100 * (clip.end - clip.start) / length}%`;
+  }
+
+  function drawTimeline() {
+    const length = total();
+    const rows = allTracks();
+    $("ruler").innerHTML = Array.from({length: 7}, (_, i) =>
+      `<span style="left:${i * 100 / 6}%">${time(i * length / 6)}</span>`,
+    ).join("");
+    let html = "";
+    if (picture) {
+      const width = 100 * picture.seconds / length;
+      html = `<div class="timeline-row"><div class="track-controls"><div class="track-select">Original footage<small>${picture.seconds.toFixed(1)}s · video</small></div></div>
+        <div class="lane"><div class="clip video-clip" style="width:${width}%"><span class="clip-label">${escape(picture.name)}</span></div></div></div>`;
+    }
+    for (const track of rows) {
+      const active = track.id === selected;
+      const muted = !A.audible(rows, track);
+      const {clip} = track;
+      const name = escape(track.name);
+      const title = escape(takes.get(track.take)?.name || track.name);
+      const button = track === original ? `<div class="track-select">${name}<small>Source from footage</small></div>`
+        : `<button class="track-select" data-select="${track.id}">${name}<small>${escape(track.kind)}</small></button>`;
+      const handles = active
+        ? '<button class="trim-handle start" data-edge="start" aria-label="Trim start handle"></button><button class="trim-handle end" data-edge="end" aria-label="Trim end handle"></button>'
+        : "";
+      html += `<div class="timeline-row ${active ? "selected-row" : ""}" data-track="${track.id}">
+        <div class="track-controls">${button}
+          <button class="mix-toggle" data-mix="mute" aria-label="Mute ${name}" aria-pressed="${track.mute}">M</button>
+          <button class="mix-toggle" data-mix="solo" aria-label="Solo ${name}" aria-pressed="${track.solo}">S</button>
+          <label class="gain-control"><span class="sr-only">Volume ${name}</span><input type="range" min="0" max="100" value="${track.volume}" data-volume><output>${track.volume}%</output></label>
+        </div><div class="lane"><div class="clip ${active ? "active" : ""} ${muted ? "muted" : ""}"
+          data-clip data-kind="${escape(track.kind)}" style="${clipStyle(clip, length)}">
+          <span class="clip-label">${title} · ${(clip.end - clip.start).toFixed(1)}s</span>${waveform(clip)}${handles}</div>
+        </div></div>`;
+    }
+    $("timeline-tracks").innerHTML = html;
+    $("timeline-status").textContent = `${tracks.length} soundtrack track${tracks.length === 1 ? "" : "s"} · ${length.toFixed(1)} s timeline`;
+    $("original-status").textContent = original
+      ? `Original audio · ${A.audible(rows, original) ? "on" : "muted"}`
+      : "No original audio";
+    $("play-mix").disabled = !rows.length;
+    updateHead();
+  }
+
+  function drawInspector() {
+    const track = selection();
+    $("track-fields").hidden = !track;
+    $("empty-track").hidden = Boolean(track);
+    $("remove-track").disabled = !track;
+    if (!track) return;
+    const {clip} = track;
+    const source = sources.get(clip.source);
+    $("track-name").value = track.name;
+    $("track-category").textContent = track.kind;
+    $("clip-waveform").innerHTML = waveform(clip, true);
+    $("trim-in").max = source.seconds;
+    $("trim-out").max = source.seconds;
+    $("trim-in").value = clip.start.toFixed(2);
+    $("trim-out").value = clip.end.toFixed(2);
+    for (const [id, field] of [["fade-in", "fadeIn"], ["fade-out", "fadeOut"]]) {
+      $(id).max = clip.end - clip.start;
+      $(id).value = clip[field];
+      $(id + "-value").value = clip[field].toFixed(2) + " s";
+    }
+    const choices = [...takes.values()].filter(item => item.track === track.id);
+    $("take-count").textContent = choices.length;
+    $("move-bin").innerHTML = options(takes.get(track.take).bin);
+    $("take-history").innerHTML = choices.reverse().map(item =>
+      `<button class="button" data-take="${item.id}" aria-pressed="${item.id === track.take}">${escape(item.name)} · ${escape(bins.get(item.bin))}</button>`,
+    ).join("");
+    for (const id of ["clip", "takes"]) {
+      $(`tab-${id}`).setAttribute("aria-selected", String(inspector === id));
+      $(`${id}-panel`).hidden = inspector !== id;
+    }
+  }
+
+  function draw() {
+    drawLibrary();
+    drawTimeline();
+    drawInspector();
+    const empty = !allTracks().length;
+    $("save-mix").disabled = empty;
+    $("export-mix").disabled = empty;
+    resize();
+  }
+
+  function useTake(take) {
+    stop();
+    let track = tracks.find(item => item.id === take.track);
+    if (!track) {
+      if (tracks.length >= maxTracks) throw new Error("Remove a track before restoring another.");
+      track = {id: take.track, name: take.name, kind: take.kind, volume: 100, mute: false, solo: false};
+      tracks.push(track);
+    }
+    track.take = take.id;
+    track.clip = copy(take.clip);
+    selected = track.id;
+    draw();
+  }
+
+  function setTrim(edge, value) {
+    const track = selection();
+    if (!track || !Number.isFinite(value)) return;
+    const clip = track.clip;
+    const limit = sources.get(clip.source).seconds;
+    const minimum = Math.min(.05, limit);
+    const snapped = Math.round(value * 100) / 100;
+    if (edge === "start") clip.start = clamp(snapped, 0, clip.end - minimum);
+    else clip.end = clamp(snapped, clip.start + minimum, limit);
+    clip.fadeIn = Math.min(clip.fadeIn, clip.end - clip.start);
+    clip.fadeOut = Math.min(clip.fadeOut, clip.end - clip.start);
+  }
+
+  function selectTrack(id) {
+    if (id === "original" || selected === id) return;
+    selected = id;
+    draw();
+  }
+
+  function updateHead() {
+    const length = total();
+    $("seek").max = length;
+    $("seek").value = head;
+    $("clock").value = time(head) + " / " + time(length);
+    $("playhead").style.left = (100 * head / length) + "%";
+  }
+
+  function seek(position) {
+    const restart = playing && !playing.single;
+    stop();
+    head = clamp(position, 0, total());
+    if (picture && Number.isFinite(video.duration)) video.currentTime = Math.min(head, video.duration);
+    updateHead();
+    if (restart) void play(false);
+  }
+
+  function stop(reset = false, cancel = true) {
+    if (cancel) intent++;
+    cancelAnimationFrame(frame);
+    if (playing) {
+      for (const node of playing.nodes) {
+        node.source.stop();
+        node.source.disconnect();
+        node.gain.disconnect();
+      }
+      playing.master.disconnect();
+    }
+    playing = null;
+    video.pause();
+    if (reset) {
+      head = 0;
+      if (picture && Number.isFinite(video.duration)) video.currentTime = 0;
+    }
+    $("play-mix").textContent = "▶";
+    $("play-mix").setAttribute("aria-label", "Play mix");
+    updateHead();
+  }
+
+  const rowsFor = list => list.map(track => ({track, clip: track.clip, buffer: sources.get(track.clip.source).buffer}));
+
+  async function play(single) {
+    stop();
+    const ticket = intent;
+    try {
+      const track = selection();
+      const rows = rowsFor(single ? [track] : allTracks());
+      if (!rows.length) return;
+      const context = A.audio();
+      await context.resume();
+      if (ticket !== intent) return;
+      if (single) head = track.clip.start;
+      else if (head >= total() - .02) head = 0;
+      if (!single && picture && head < picture.seconds) {
+        video.currentTime = head;
+        await video.play();
+        if (ticket !== intent) { video.pause(); return; }
+      }
+      const master = single ? context.createGain() : context.createDynamicsCompressor();
+      master.connect(context.destination);
+      const at = context.currentTime + .025;
+      const origin = head;
+      const limit = single ? track.clip.end : total();
+      const nodes = A.schedule(context, master, rows, head, at, single);
+      playing = {nodes, master, single};
+      $("play-mix").textContent = "Ⅱ";
+      $("play-mix").setAttribute("aria-label", "Pause mix");
+      const tick = () => {
+        head = Math.min(limit, origin + Math.max(0, context.currentTime - at));
+        updateHead();
+        if (head >= limit) stop(false, false);
+        else frame = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch (_) {
+      stop();
+      notice("Playback could not start. Check the footage or choose another audio source.");
+    }
+  }
+
+  function levels() {
+    if (!playing) return;
+    for (const {track, gain} of playing.nodes) {
+      const volume = playing.single || A.audible(allTracks(), track) ? track.volume / 100 : 0;
+      gain.gain.setTargetAtTime(volume, A.audio().currentTime, .02);
+    }
+  }
+
+  function openDialog(dialog) {
+    dialog.showModal();
+    // Keep the modal in the visible part of the component when the host page is scrolled.
+    const frame = window.frameElement;
+    if (!frame) return;
+    const {top, bottom} = frame.getBoundingClientRect();
+    const first = Math.max(0, -top);
+    const last = Math.min(bottom, window.parent.innerHeight) - top;
+    if (last <= first + 80) return;
+    dialog.style.margin = "0 auto";
+    dialog.style.maxHeight = Math.max(80, last - first - 16) + "px";
+    dialog.style.top = Math.max(first + 8, first + (last - first - dialog.offsetHeight) / 2) + "px";
+  }
+
+  function showName(title, label, bin, apply) {
+    nameAction = apply;
+    $("name-title").textContent = title;
+    $("edit-name").value = label || "";
+    $("name-bin-field").hidden = bin == null;
+    $("name-bin").innerHTML = options(bin);
+    $("name-error").textContent = "";
+    openDialog($("name-dialog"));
+    $("edit-name").focus();
+    $("edit-name").select();
+  }
+
+  function binDialog(id) {
+    showName(id ? "Rename mood bin" : "Create mood bin", bins.get(id), null, name => {
+      if ([...bins].some(([key, label]) => key !== id && label.toLowerCase() === name.toLowerCase())) {
+        throw new Error("Choose a different name. A bin already uses this name.");
+      }
+      if (!id && bins.size >= 24) throw new Error("This workspace can hold up to 24 mood bins.");
+      bins.set(id || uid(), name.slice(0, 48));
+      notice("Mood bin saved.");
+    });
+  }
+
+  async function blobBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = () => reject(new Error("The edited mix could not be read."));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function saveMix(name, bin) {
+    if (mixes.size >= maxMixes) throw new Error("This workspace can hold up to 12 mixes.");
+    stop();
+    const savedTracks = copy(tracks);
+    const savedOriginal = copy(original);
+    const duration = total();
+    const blob = await A.render(rowsFor([savedOriginal, ...savedTracks].filter(Boolean)), duration, false);
+    const source = savedTracks.map(track => sources.get(track.clip.source)).find(item => item.version);
+    const mix = {id: uid(), name, bin, tracks: savedTracks, original: savedOriginal, duration, blob,
+      picture: picture?.id, parent: parentVersion || source?.version, prompt: source?.prompt || ""};
+    mixes.set(mix.id, mix);
+    notice(`Saved "${name}" in ${bins.get(bin)}. Open it again or add it to comparison.`);
+  }
+
+  function useMix(mix) {
+    if (mix.picture !== picture?.id) throw new Error("Open this version’s original footage before restoring it.");
+    stop(true);
+    tracks = copy(mix.tracks);
+    original = copy(mix.original);
+    selected = tracks[0]?.id;
+    parentVersion = mix.id;
+    draw();
+    notice(`Opened "${mix.name}". Save a new version to keep further edits.`);
+  }
+
+  async function handoff(mix, action, button) {
+    button.disabled = true;
+    try {
+      notice(action === "compare" ? "Sending edited mix to comparison…" : "Saving edited WAV to this project…");
+      const result = await request(action, {
+        wav: await blobBase64(mix.blob), name: mix.name, version: mix.id,
+        parent: mix.parent, mood: bins.get(mix.bin), prompt: mix.prompt,
+      });
+      notice(result.message);
+    } catch (error) { notice(error.message); }
+    finally {button.disabled = false;}
+  }
+
+  function addDialog(track) {
+    targetTrack = track;
+    $("add-title").textContent = track ? "Add take to " + track.name : "Add custom track";
+    const candidates = [...media.values()].map(source => `<option value="${escape(source.id)}">${escape(source.name)}</option>`);
+    $("add-source").innerHTML = candidates.join("") + '<option value="upload">Upload an audio file</option>';
+    $("add-name").value = "";
+    $("audio-file").value = "";
+    $("category-field").hidden = Boolean(track);
+    $("add-error").textContent = "";
+    updateAdd();
+    openDialog($("add-dialog"));
+  }
+
+  function updateAdd() {
+    const option = $("add-source").value;
+    $("upload-field").hidden = option !== "upload";
+    const record = media.get(option);
+    if (record && !targetTrack) $("add-category").value = record.kind;
+  }
+
+  function updateExport() {
+    const format = $("format").value;
+    const enabled = format !== "mp4" || picture;
+    if (format === "mp4" || !selection()) $("scope").value = "mix";
+    $("scope").disabled = format === "mp4" || !selection();
+    $("export-note").textContent = !enabled ? "Upload footage before exporting MP4." : (
+      format === "mp4" ? "MP4 combines the video with the audible mix." :
+        $("scope").value === "clip" ? "The selected clip includes its trim, fades, and volume." :
+          "The mix includes audible tracks with their trims, fades, and volume."
+    );
+    $("start-export").disabled = !enabled;
+    $("export-error").textContent = "";
+    $("export-link").hidden = true;
+  }
+
+  function download(url, filename) {
+    $("export-link").href = url;
+    $("export-link").download = filename;
+    $("export-link").textContent = "Download " + filename.split(".").pop().toUpperCase();
+    $("export-link").hidden = false;
+  }
+
+  $("timeline-tracks").addEventListener("click", event => {
+    const row = event.target.closest("[data-track]");
+    if (!row) return;
+    const track = allTracks().find(item => item.id === row.dataset.track);
+    const mix = event.target.closest("[data-mix]");
+    if (mix) {
+      const field = mix.dataset.mix;
+      track[field] = !track[field];
+      levels();
+      drawTimeline();
+    } else if (event.target.closest("[data-select], [data-clip]") && !event.target.closest("[data-edge]")) {
+      selectTrack(track.id);
+    }
+  });
+  $("timeline-tracks").addEventListener("input", event => {
+    if (!event.target.matches("[data-volume]")) return;
+    const id = event.target.closest("[data-track]").dataset.track;
+    const track = allTracks().find(item => item.id === id);
+    track.volume = Number(event.target.value);
+    event.target.parentNode.querySelector("output").value = track.volume + "%";
+    levels();
+  });
+  $("timeline-tracks").addEventListener("pointerdown", event => {
+    const handle = event.target.closest("[data-edge]");
+    if (!handle) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    stop();
+    const node = handle.closest("[data-clip]");
+    const lane = node.parentNode.getBoundingClientRect();
+    const edge = handle.dataset.edge;
+    const initial = selection().clip[edge];
+    const origin = event.clientX;
+    const length = total();
+    const move = mouse => {
+      setTrim(edge, initial + length * (mouse.clientX - origin) / lane.width);
+      node.style.cssText = clipStyle(selection().clip, length);
+      drawInspector();
+    };
+    const finish = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("lostpointercapture", finish);
+      draw();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("lostpointercapture", finish);
+  });
+  $("timeline-tracks").addEventListener("keydown", event => {
+    const handle = event.target.closest("[data-edge]");
+    if (!handle || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    const edge = handle.dataset.edge;
+    stop();
+    setTrim(edge, selection().clip[edge] + (event.key === "ArrowLeft" ? -.1 : .1));
+    draw();
+    $("timeline-tracks").querySelector(`[data-edge="${edge}"]`)?.focus();
+  });
+
+  $("play-mix").onclick = () => playing ? stop() : void play(false);
+  $("preview-clip").onclick = () => void play(true);
+  $("rewind").onclick = () => seek(0);
+  $("stop-audio").onclick = () => stop(true);
+  $("seek").oninput = event => seek(Number(event.target.value));
+  $("ruler").onclick = event => {
+    const range = $("ruler").getBoundingClientRect();
+    seek((event.clientX - range.left) / range.width * total());
+  };
+  for (const id of ["clip", "takes"]) $(`tab-${id}`).onclick = () => { inspector = id; drawInspector(); };
+  for (const [id, edge] of [["trim-in", "start"], ["trim-out", "end"]]) {
+    $(id).onchange = event => {
+      stop();
+      if (event.target.value !== "") setTrim(edge, Number(event.target.value));
+      draw();
+    };
+  }
+  for (const [id, field] of [["fade-in", "fadeIn"], ["fade-out", "fadeOut"]]) {
+    $(id).oninput = event => {
+      stop();
+      selection().clip[field] = Number(event.target.value);
+      $(id + "-value").value = selection().clip[field].toFixed(2) + " s";
+    };
+  }
+  $("reset-clip").onclick = () => {
+    stop();
+    selection().clip = defaultClip(sources.get(selection().clip.source));
+    draw();
+  };
+  $("track-name").onchange = () => {
+    const track = selection();
+    track.name = $("track-name").value.trim() || track.name;
+    draw();
+  };
+  $("remove-track").onclick = () => {
+    const track = selection();
+    if (!track) return;
+    stop();
+    tracks = tracks.filter(item => item !== track);
+    selected = tracks[0]?.id;
+    draw();
+    notice("Track removed. Its saved takes are available in the library.");
+  };
+  $("save-take").onclick = () => {
+    const track = selection();
+    const active = takes.get(track.take);
+    showName("Save edited take", track.name + " edit", active.bin, (name, bin) => {
+      storeTake(track, track.clip, name, bin);
+      notice("Saved edited take. The source take is still in the library.");
+    });
+  };
+  $("move-bin").onchange = event => {
+    takes.get(selection().take).bin = event.target.value;
+    drawLibrary();
+  };
+  $("take-history").onclick = event => {
+    const item = event.target.closest("[data-take]");
+    if (item) useTake(takes.get(item.dataset.take));
+  };
+  $("save-mix").onclick = () => showName("Save mix version", "", takes.get(selection()?.take)?.bin || "unsorted", saveMix);
+  $("new-bin").onclick = () => binDialog();
+  $("bins").onclick = event => {
+    const rename = event.target.closest("[data-bin-rename]");
+    const button = event.target.closest("[data-bin]");
+    if (rename) binDialog(rename.dataset.binRename);
+    else if (button) { filter = button.dataset.bin; drawLibrary(); }
+  };
+  $("bins").ondblclick = event => {
+    const button = event.target.closest("[data-bin]");
+    if (button && button.dataset.bin !== "all") binDialog(button.dataset.bin);
+  };
+  $("asset-list").onclick = event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    const {use, rename, compare, cloud} = button.dataset;
+    try {
+      if (use) {
+        if (mixes.has(use)) useMix(mixes.get(use));
+        else useTake(takes.get(use));
+      } else if (rename) {
+        const item = takes.get(rename) || mixes.get(rename);
+        showName("Rename version", item.name, item.bin, (name, bin) => {item.name = name; item.bin = bin;});
+      } else if (compare || cloud) void handoff(mixes.get(compare || cloud), compare ? "compare" : "save", button);
+    } catch (error) { notice(error.message); }
+  };
+  $("asset-list").onchange = event => {
+    const id = event.target.dataset.file;
+    if (!id) return;
+    (takes.get(id) || mixes.get(id)).bin = event.target.value;
+    draw();
+  };
+  $("name-form").onsubmit = async event => {
+    event.preventDefault();
+    const name = $("edit-name").value.trim();
+    const button = event.submitter;
+    if (!name) { $("name-error").textContent = "Enter a name."; return; }
+    button.disabled = true;
+    try {
+      await nameAction(name, $("name-bin").value);
+      $("name-dialog").close();
+      draw();
+    } catch (error) { $("name-error").textContent = error.message; }
+    finally { button.disabled = false; }
+  };
+
+  $("add-track").onclick = () => addDialog(null);
+  $("add-take").onclick = () => addDialog(selection());
+  $("add-source").onchange = updateAdd;
+  $("add-form").onsubmit = async event => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      const option = $("add-source").value;
+      const file = option === "upload" ? $("audio-file").files[0] : null;
+      if (option === "upload" && (!file?.size || file.size > 25 * 1024 * 1024)) {
+        throw new Error("Choose an audio file up to 25 MB.");
+      }
+      const record = file ? {id: uid(), name: file.name.replace(/\.[^.]+$/, "")} : media.get(option);
+      const source = await sourceFor(record, file);
+      const name = $("add-name").value.trim() || record.name.slice(0, 80);
+      const kind = targetTrack?.kind || $("add-category").value;
+      stop();
+      addAudio(source, name, kind, targetTrack);
+      $("add-dialog").close();
+      draw();
+      notice("Audio added to the workspace.");
+    } catch (error) { $("add-error").textContent = error.message; }
+    finally { button.disabled = false; }
+  };
+
+  $("format").onchange = $("scope").onchange = updateExport;
+  $("export-mix").onclick = () => {updateExport(); openDialog($("export-dialog"));};
+  $("export-form").onsubmit = async event => {
+    event.preventDefault();
+    const format = $("format").value;
+    const single = $("scope").value === "clip" && format !== "mp4";
+    const track = selection();
+    $("start-export").disabled = $("format").disabled = $("scope").disabled = true;
+    $("start-export").textContent = "Preparing…";
+    $("export-link").hidden = true;
+    $("export-error").textContent = "";
+    try {
+      stop();
+      const duration = single ? track.clip.end - track.clip.start : total();
+      const blob = await A.render(rowsFor(single ? [track] : allTracks()), duration, single);
+      if (format === "wav") {
+        if (exportUrl) URL.revokeObjectURL(exportUrl);
+        exportUrl = URL.createObjectURL(blob);
+        download(exportUrl, single ? "scenesound_clip.wav" : "scenesound_mix.wav");
+      } else {
+        const result = await request("export", {format, wav: await blobBase64(blob), picture: picture?.id, single});
+        download(result.url, result.filename);
+      }
+    } catch (error) { $("export-error").textContent = error.message; }
+    finally {
+      $("start-export").textContent = "Prepare download";
+      $("start-export").disabled = $("format").disabled = false;
+      $("scope").disabled = format === "mp4" || !selection();
+    }
+  };
+
+  for (const button of document.querySelectorAll("[data-close]")) {
+    button.onclick = () => button.closest("dialog").close();
+  }
+
+  let pendingUpdate = Promise.resolve();
+  window.addEventListener("message", event => {
+    if (event.source !== window.parent || event.data?.type !== "streamlit:render") return;
+    const {workspace, response} = event.data.args;
+    const request = requests.get(response?.id);
+    if (request) {
+      clearTimeout(request.timeout);
+      requests.delete(response.id);
+      if (response.error) request.reject(new Error(response.error));
+      else request.resolve(response);
+    }
+    pendingUpdate = pendingUpdate.then(() => update(workspace)).catch(error => notice(error.message));
+  });
+  post("componentReady", {apiVersion: 1});
+  new ResizeObserver(resize).observe(document.querySelector(".workspace"));
+  resize();
+})();

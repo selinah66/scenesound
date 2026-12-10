@@ -38,7 +38,7 @@ def section_header(kicker, title, lead):
 
 
 def intro():
-    links = '<a href="#features">Features</a><a href="#example">Example</a><a href="#about">About</a>'
+    links = '<a href="#scene-direction">Scene</a><a href="#sound-prompt-editor">Prompt</a><a href="#soundtrack">Generate</a><a href="#edit-soundtrack">Edit</a><a href="#compare">Compare</a><a href="#example">Example</a>'
     st.html(f'''<header class="site-header"><nav aria-label="Main navigation">
       <a class="logo" href="#scene-direction"><i aria-hidden="true"></i>SceneSound</a>
       <div class="nav-links">{links}</div>{button("Start creating", "scene-direction")}
@@ -50,7 +50,7 @@ def hero():
     st.html(f'''<section class="hero"><h1 class="visually-hidden">SceneSound</h1>{metal_wordmark()}
       <div class="hero-copy"><p class="tagline">Describe your scene. Create its soundtrack.</p>
       <ol class="workflow" aria-label="How to use SceneSound">
-        <li><span>1</span>Describe</li><li><span>2</span>Review prompt</li><li><span>3</span>Generate &amp; preview</li>
+        <li><span>1</span>Describe</li><li><span>2</span>Review prompt</li><li><span>3</span>Generate</li><li><span>4</span>Edit</li><li><span>5</span>Compare &amp; choose</li>
       </ol></div>
     </section>''', unsafe_allow_javascript=True)
 
@@ -75,24 +75,26 @@ def features():
     <article class="feature-card"><div class="feature-visual wave-art"><img src="{wave}" alt="Waveform of the sample soundtrack"></div>
     <h3>Generate audio</h3><p>Turn the reviewed prompt into a soundtrack you can play and download.</p></article>
     <article class="feature-card"><div class="feature-visual film-art"><img src="{film}" alt="Three frames from the demo clip"></div>
-    <h3>Preview with footage</h3><p>Play your uploaded clip with the selected audio in one preview.</p></article>
+    <h3>Compare in context</h3><p>Keep versions together, switch soundtracks over the same scene, and save your choice.</p></article>
     </div></section>''')
 
 
 def example_demo(root):
     with st.container(key="example_panel"):
         st.html('<h2 id="example">Example</h2>')
-        st.caption("Demo — no API call. A short test clip paired with bundled sample audio, not a new generation.")
+        st.caption("Demo — no API call. Two prerecorded sound directions for the same scene. Try comparison demo above to switch between them.")
         picture, sound = st.columns(2)
         with picture:
-            st.subheader("Video with sample audio")
-            st.video(str(root / "static/demo-preview.mp4"))
-            st.caption("Play to hear the sample alongside a moving test pattern.")
+            st.subheader("Prototype 3 sample scene")
+            st.video(str(root / "examples/demo_video.mp4"))
+            st.caption("Use this scene to compare two saved soundtrack directions.")
         with sound:
-            st.subheader("Audio only")
-            st.image(str(root / "static/feature-wave.png"))
-            st.audio(str(root / "static/demo-audio.mp3"), format="audio/mpeg")
-            st.caption("The same sample soundtrack, without the picture.")
+            st.subheader("Two sound directions")
+            st.image(str(root / "static/comparison-scene.jpg"), caption="Frame from the bundled Prototype 3 demo")
+            st.audio(str(root / "examples/demo_audio_A.m4a"), format="audio/mp4")
+            st.caption("Direction A · prerecorded demo audio")
+            st.audio(str(root / "examples/demo_audio_B.m4a"), format="audio/mp4")
+            st.caption("Direction B · prerecorded demo audio")
     st.html(f'<script>{(Path(__file__).parent / "player.js").read_text()}</script>',
             unsafe_allow_javascript=True)
 
