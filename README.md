@@ -1,5 +1,7 @@
 # SceneSound — Shared MVP
 
+For the final integration, start with [Annie’s Member 5 contribution](MEMBER_5.md). See the [technical handoff](docs/member-5-handoff.md) for APIs, Firestore records and QA steps.
+
 **TAC 459 · Applied Natural Language Processing and Generative AI · Team project**
 
 SceneSound helps filmmakers turn a written scene description into an editable audio prompt, generate a soundtrack, and preview it with their footage. The shared MVP combines the team’s Python NLP code with Stable Audio generation in a Streamlit interface.
@@ -75,7 +77,7 @@ These desktop captures show the working shared MVP. The selected images document
 
 ### Figure 1. Generation status and request recovery
 
-After submission, the interface confirms that the request is pending and provides **Check generation status** to retrieve the existing job. The expanded help panel explains that **Forget pending request** removes local tracking without cancelling generation on Stability AI’s servers. The prompt excerpt above shows the scene, mood, duration, and selected sound reference.
+After submission, the interface confirms that the request is pending and provides **Check generation status** to retrieve the existing job. The expanded help panel explains that **Forget pending request** dismisses tracking in the project without cancelling generation on Stability AI’s servers. The prompt excerpt above shows the scene, mood, duration, and selected sound reference.
 
 ![MVP pending generation with status checking, request-recovery controls, and an excerpt of the editable prompt](screenshots/01-generation-status.webp)
 
@@ -126,8 +128,8 @@ flowchart TD
 | Editable prompt | Preserve human control before generation; input changes may require rebuilding or saving edits. |
 | Hosted audio model | Avoid training or running an audio model locally; generation depends on provider access, credits, and response time. |
 | Explicit generation button | Prevent ordinary Streamlit reruns from unintentionally submitting generation requests. |
-| Generation ID tracking | Check a pending request separately from creating a new one. Losing local tracking does not cancel a provider job. |
-| Session-based results | Keep audio available during ordinary interactions; provide downloads because sessions are not permanent storage. |
+| Generation ID tracking | Check a pending request separately from creating a new one. After a refresh, sign in again if prompted, reopen the project, and choose **Check generation status**. |
+| Completed generations | Checking a finished job saves the MP3 privately to the project. Choose **Open completed audio** after reopening the project, or use **Saved project files** for earlier recordings. |
 | FFmpeg previews | Produce a downloadable MP4 locally; the host must have the media tools installed. |
 
 ### Main files
@@ -264,7 +266,7 @@ These links use the branch names that point to the prototype source code.
 - **No visual analysis:** generated sound follows the written description, not automatically detected events in the footage.
 - **Duration:** requested generation duration is not yet validated against the uploaded video’s duration. Preview assembly trims or pads audio to the video.
 - **Basic preview:** the original soundtrack is replaced. Dialogue-preserving mixing, cue synchronization, and a multitrack timeline are not implemented.
-- **Temporary state:** session state is not a permanent project database. Download work before ending the session or restarting the server.
+- **Temporary state:** prompt edits and unsaved footage belong to the session. Generation tracking persists in Firestore. If a submission is interrupted before its provider ID can be recorded, the project keeps the reservation and requires explicit dismissal before a new submission.
 - **External generation:** access depends on a valid key, credits, provider availability, and generation time. A failed request or forgotten generation ID does not establish whether the provider cancelled or refunded it.
 - **Media dependencies:** local and hosted video export require FFmpeg and compatible media. Rendering can use significant host resources.
 

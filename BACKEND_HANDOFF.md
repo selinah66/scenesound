@@ -4,6 +4,8 @@ This guide covers accounts, app roles, project ownership, and saved media. The
 team integrating the prototypes owns their combined feature interface. The
 admin/usage teammate owns dashboard functions and generation limits.
 
+On the Member 5 branch, generation jobs persist across sessions, daily generation limits are enforced, and admins can open a read-only generation dashboard. For the record schema, QA results, and outstanding live checks, see the [Member 5 handoff](docs/member-5-handoff.md). The checkpoint limitations below describe the original backend.
+
 ## 1. Install the admin permission guard
 
 1. Replace the root `firebase_backend.py` with the updated file.

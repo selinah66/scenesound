@@ -5,7 +5,10 @@ import math
 import streamlit as st
 
 from media_ui import save_video_button
-from scene_preview import PreviewError, create_preview, probe_video_metadata
+from scene_preview import PreviewError, probe_video_metadata
+from firebase_backend import BackendError
+from google.api_core.exceptions import GoogleAPICallError
+from mvp.preview_cache import build_project_preview, preview_key
 
 
 def inspect_uploaded_video(video_bytes):
@@ -34,13 +37,6 @@ def inspect_uploaded_video(video_bytes):
     else:
         st.caption(f"Uploaded clip: {probe['duration']:.1f} seconds.")
     return probe
-
-
-def _preview_identity(video_id, audio_bytes, length, volume, fade, keep_original, original_volume):
-    return (
-        "prototype3-ffmpeg-v1", video_id, sha256(audio_bytes).hexdigest(),
-        length, volume, fade, keep_original, original_volume,
-    )
 
 
 def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=None, request=None):
@@ -91,8 +87,8 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
         "If the soundtrack ends earlier, the remaining soundtrack is silent. "
         "Previewing uses existing audio and does not generate a new track."
     )
-    identity = _preview_identity(
-        video_info["id"], audio_bytes, length, volume, fade, keep_original, original_volume,
+    identity = preview_key(
+        video_info["id"], sha256(audio_bytes).hexdigest(), length, volume, fade, keep_original, original_volume,
     )
     state_key = f"{source}_preview"
     previous = st.session_state.get(state_key)
@@ -102,14 +98,17 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
     if st.button(f"Build preview with {label}", key=f"build_{source}_preview"):
         try:
             with st.spinner(f"Preparing your scene with {label}…"):
-                combined = create_preview(
-                    video_bytes, audio_bytes, length,
-                    soundtrack_volume=volume, fade_out=fade,
-                    keep_source_audio=keep_original, source_volume=original_volume,
+                combined, cached = build_project_preview(
+                    st.session_state["firebase_session"], project["id"], video_bytes, audio_bytes, length,
+                    volume=volume, fade=fade, keep_original=keep_original, original_volume=original_volume,
+                    source=source, prompt=(request or {}).get("prompt", ""),
                 )
-            st.session_state[state_key] = {"identity": identity, "data": combined}
-        except PreviewError as error:
+            st.session_state[state_key] = {"identity": identity, "data": combined, "cached": cached}
+            st.session_state.pop("saved_media_index", None)
+        except (PreviewError, BackendError) as error:
             st.error(str(error))
+        except GoogleAPICallError:
+            st.error("The project preview cache is unavailable. Try again shortly.")
     if state_key in st.session_state:
         preview_bytes = st.session_state[state_key]["data"]
         st.video(preview_bytes, format="video/mp4")
@@ -118,8 +117,12 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
             "Download video preview", data=preview_bytes,
             file_name=filename, mime="video/mp4", key=f"download_{source}_preview",
         )
-        save_video_button(
-            project, preview_bytes, filename=filename, key=f"save_{source}_preview",
-            prompt=(request or {}).get("prompt", ""),
-            source="sample_preview" if source == "test" else "generated_preview",
-        )
+        if st.session_state[state_key].get("cached"):
+            st.caption("Saved to this project. Matching footage and mix settings reuse this preview.")
+        else:
+            st.caption("This preview is available locally. Its private cache save could not be confirmed.")
+            save_video_button(
+                project, preview_bytes, filename=filename, key=f"save_{source}_preview",
+                prompt=(request or {}).get("prompt", ""),
+                source="sample_preview" if source == "test" else "generated_preview",
+            )
