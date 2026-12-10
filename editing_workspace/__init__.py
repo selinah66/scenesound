@@ -16,6 +16,7 @@ from streamlit.components.v1 import declare_component
 from cloud_storage import CloudStorageError, save_audio
 from comparison_ui import remember_completed
 from scene_preview import PreviewError, create_preview
+from audio_metadata import version_metadata
 
 MAX_SECONDS = 30
 RATE = 44100
@@ -93,7 +94,7 @@ def _record(project, record, index, *, seed):
         "Ambience": "Ambience", "Instrumental music": "Music", "Sound effect": "Action & Foley",
     }.get(requested_type, "Music")
     filename = record.get("filename", "soundtrack.wav")
-    version = record.get("id") or record.get("generation_id") or record.get("version")
+    version = record.get("id") or record.get("generation_id") or record.get("version") or record.get("edit_id")
     digest = sha256(record["data"])
     digest.update(str(version or "").encode())
     source_id = digest.hexdigest()
@@ -101,7 +102,7 @@ def _record(project, record, index, *, seed):
         "id": source_id,
         "url": _media_url(record["data"], record.get("mime") or _AUDIO_EXTENSIONS.get(Path(filename).suffix, "audio/wav"),
                           project["id"], f"audio.{index}"),
-        "name": record.get("name") or (f"Soundtrack v{record['version']}" if record.get("version") else Path(filename).stem),
+        "name": record.get("name") or record.get("version_name") or (f"Soundtrack v{record['version']}" if record.get("version") else Path(filename).stem),
         "kind": kind,
         "mood": record.get("mood") or (signature[1] if len(signature) > 1 else None),
         "version": str(version) if version else source_id,
@@ -161,26 +162,42 @@ def _handle_edit(event, project, picture, video, *, cloud):
     filename = re.sub(r"[^\w-]+", "_", name).strip("_") or "scenesound_edit"
     result = {
         "data": wav, "duration": duration, "mime": "audio/wav", "filename": filename + ".wav",
-        "name": name, "id": str(event.get("version") or "")[:120],
+        # Browser mix IDs are not Firestore media IDs. Only a confirmed private
+        # save may populate `id`, which comparison uses to update saved records.
+        "name": name, "edit_id": str(event.get("version") or "")[:120],
         "parent_version_id": str(event.get("parent") or "")[:120] or None,
         "mood": str(event.get("mood") or "Unsorted")[:48], "source": "edited",
         "prompt": str(event.get("prompt") or "")[:10000],
     }
     if action == "compare":
         remember_completed(project, result)
+        _remember_edit(project, result)
         return {"message": f'Added "{name}" to Compare & choose. Select it in Versions on screen.'}
     if not cloud:
         raise WorkspaceError("Project storage is available when you sign in.")
-    save_audio(
+    result["id"] = save_audio(
         st.session_state["firebase_session"], project["id"], wav, filename=result["filename"],
         mime=result["mime"], prompt=result["prompt"], duration=duration, source="edited",
+        metadata=version_metadata(result),
     )
+    remember_completed(project, result)
+    _remember_edit(project, result)
     st.session_state.pop("saved_media_index", None)
     return {"message": f'Saved "{name}" as a WAV in Saved project files.'}
 
 
+def _remember_edit(project, result):
+    """Keep completed mixes available to the editor and comparison after navigation."""
+    result = {**result, "project_id": project["id"]}
+    previous = st.session_state.get("edited_audio_versions", [])
+    identity = result.get("edit_id") or sha256(result["data"]).hexdigest()
+    previous = [r for r in previous if r.get("project_id") == project["id"]
+                and (r.get("edit_id") or sha256(r["data"]).hexdigest()) != identity]
+    st.session_state["edited_audio_versions"] = [*previous, result][-12:]
+
+
 def show_sound_workspace(project, *, completed=(), video=None, video_info=None, video_name=None,
-                         opened=None, demo=False):
+                         opened=None, demo=False, active=True):
     """Use the authenticated project context and only completed audio inputs."""
     records = [item for item in completed if item and item.get("data")
                and item.get("status", "completed") == "completed"]
@@ -204,6 +221,7 @@ def show_sound_workspace(project, *, completed=(), video=None, video_info=None, 
         workspace={
             "title": project.get("title", "SceneSound project"), "maxSeconds": MAX_SECONDS,
             "audio": audio, "picture": picture, "cloud": cloud, "demo": demo,
+            "active": active,
         },
         response=response, key=f"sound_workspace_{project_id}", default=None,
     )

@@ -4,7 +4,7 @@ Put this file beside firebase_backend.py. Add storage_bucket inside the existing
 [firebase] Streamlit Secrets section. The bucket must already exist, have billing
 enabled, and remain private in its IAM policy and Firebase Storage Rules.
 
-Public functions: save_audio, save_video, list_media, load_media.
+Public functions: save_audio, update_audio_metadata, save_video, list_media, load_media.
 Files stay in Cloud Storage; metadata lives at projects/{project_id}/media/{id}.
 No public links, download tokens, or signed URLs are created here.
 
@@ -24,6 +24,7 @@ from google.api_core.exceptions import AlreadyExists, PreconditionFailed
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from firebase_backend import BackendError, _clients, get_project
+from audio_metadata import validate_metadata
 
 
 class CloudStorageError(BackendError):
@@ -188,11 +189,48 @@ def _save(session, project_id, data, filename, mime, prompt, duration, source):
 
 
 def save_audio(session, project_id, audio_bytes, filename="scenesound_generated.mp3", *,
-               mime="audio/mpeg", prompt="", duration=None, source="generated"):
+               mime="audio/mpeg", prompt="", duration=None, source="generated", metadata=None):
     """Save audio and its request details; return its media ID. No AI API call."""
     if not isinstance(mime, str) or mime not in _FORMATS or _FORMATS[mime][0] != "audio":
         raise CloudStorageError("Choose a supported audio MIME type.")
-    return _save(session, project_id, audio_bytes, filename, mime, prompt, duration, source)
+    try:
+        details = validate_metadata(metadata)
+    except ValueError as error:
+        raise CloudStorageError(str(error)) from None
+    media_id = _save(session, project_id, audio_bytes, filename, mime, prompt, duration, source)
+    if details:
+        update_audio_metadata(session, project_id, media_id, details)
+    return media_id
+
+
+def update_audio_metadata(session, project_id, media_id, metadata):
+    """Update allowed audio details after rechecking ownership; never upload bytes.
+
+    Details are separate from the original content-addressed identity, so a name
+    change keeps the same saved recording and private object path. If an update
+    fails, retrying these same details is safe and does not generate audio.
+    """
+    owner_id, _, db = _context(session, project_id)
+    if not isinstance(media_id, str) or not _ID.fullmatch(media_id):
+        raise CloudStorageError("Saved media not found or access denied.")
+    try:
+        details = validate_metadata(metadata)
+    except ValueError as error:
+        raise CloudStorageError(str(error)) from None
+    try:
+        ref = _media_ref(db, project_id, media_id)
+        saved = _validate_record(ref.get(timeout=20, retry=None).to_dict(), media_id, owner_id, project_id)
+        if saved["kind"] != "audio":
+            raise CloudStorageError("Choose a saved audio version to edit its details.")
+        # Partial updates preserve fields not supplied by an older integration.
+        changes = {field: value for field, value in details.items() if saved.get(field) != value}
+        if changes:
+            ref.update({**changes, "details_updated_at": firestore.SERVER_TIMESTAMP}, timeout=20, retry=None)
+    except CloudStorageError:
+        raise
+    except Exception:
+        raise CloudStorageError("Audio is saved, but its version details could not be confirmed. Retry the same save.") from None
+    return media_id
 
 
 def save_video(session, project_id, video_bytes, filename="scenesound_preview.mp4", *,

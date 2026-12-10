@@ -5,7 +5,8 @@ import math
 
 import streamlit as st
 
-from cloud_storage import list_media, load_media, save_audio
+from cloud_storage import list_media, load_media, save_audio, update_audio_metadata
+from audio_metadata import version_metadata
 from comparison_state import workspace, remember_version, preview_identity, choose_version
 from firebase_backend import get_project, _clients
 from media_ui import save_video_button
@@ -25,22 +26,28 @@ def save_choice(session, project_id, version):
     Never store media bytes or caller-provided object paths in a project record.
     Repeating this action uses the same content-addressed media record.
     """
-    media_id = save_audio(session, project_id, version["data"],
-                          filename=version["filename"], mime=version["mime"],
-                          prompt=version.get("prompt", ""), duration=version.get("duration"),
-                          source=version.get("source", "uploaded"))
+    details = version_metadata(version)
+    if version.get("id"):
+        media_id = update_audio_metadata(session, project_id, version["id"], details)
+    else:
+        media_id = save_audio(session, project_id, version["data"],
+                              filename=version["filename"], mime=version["mime"],
+                              prompt=version.get("prompt", ""), duration=version.get("duration"),
+                              source=version.get("source", "uploaded"), metadata=details)
     get_project(session, project_id)
     _, db = _clients()
     db.collection("projects").document(project_id).update({
         "preferred_media_id": media_id, "preferred_version_name": version.get("name", version["filename"]),
     })
+    version["id"] = media_id
+    version["version_name"] = details.get("version_name", version["filename"])
     return media_id
 
 
 def show_comparison(project, video_bytes=None):
     state = workspace(st.session_state, project["id"])
     with st.container(key="comparison_panel"):
-        st.html('<h2 id="compare">5. Compare & choose</h2>')
+        st.html('<h2 id="compare">Compare &amp; export</h2>')
         st.caption("Keep iterations together. Compare up to four soundtracks against the same scene, then save your choice.")
         for key in ("audio_result",):
             if st.session_state.get(key):
@@ -67,7 +74,7 @@ def show_comparison(project, video_bytes=None):
                 if key in st.session_state:
                     st.session_state[key] = [v for v in st.session_state[key] if v in valid]
                 saved_ids = st.multiselect("Saved audio to compare", list(library),
-                    format_func=lambda i: f"{library[i]['filename']} · {i[:6]}", key=key, max_selections=4)
+                    format_func=lambda i: f"{library[i].get('version_name') or library[i]['filename']} · {library[i].get('mood') or 'Unspecified'} · {i[:6]}", key=key, max_selections=4)
                 if st.button("Add saved versions", disabled=not saved_ids):
                     # Each load rechecks project ownership in the shared backend.
                     for media_id in saved_ids:
@@ -111,7 +118,7 @@ def show_comparison(project, video_bytes=None):
         moods = sorted({v["mood"] for v in versions.values()})
         mood = st.selectbox("Browse by mood", ["All moods"] + moods, key="comparison_mood_filter")
         visible = [i for i, v in versions.items() if mood == "All moods" or v["mood"] == mood]
-        st.caption(f"{len(versions)} version(s) in this session. Save your choice to keep it with the project.")
+        st.caption(f"{len(versions)} version(s) in this session. Save your choice to keep its name and details with the project.")
         key = "comparison_tray"
         if key in st.session_state:
             st.session_state[key] = [i for i in st.session_state[key] if i in visible]
@@ -135,6 +142,9 @@ def show_comparison(project, video_bytes=None):
                             st.write(version.get("prompt") or "No saved prompt for this audio.")
                             if version.get("parent_version_id"):
                                 st.caption(f"Revised from: {version['parent_version_id']}")
+                            if version.get("feedback"):
+                                st.write("Revision request:", version["feedback"])
+                            st.caption("To keep a name change, select this version below and choose Save choice to project.")
 
         clip = video_bytes or state.get("demo_video")
         previews = {}

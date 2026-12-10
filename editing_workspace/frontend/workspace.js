@@ -106,6 +106,9 @@
 
   async function update(configUpdate) {
     config = configUpdate;
+    // The common app frame keeps this component mounted between pages. Pause
+    // hidden playback while retaining all tracks, takes and unsaved edits.
+    if (config.active === false) stop();
     $("project-name").textContent = config.title;
     for (const record of config.audio) media.set(record.id, record);
     if (config.picture?.id !== picture?.id) {

@@ -7,6 +7,7 @@ from firebase_backend import BackendError
 from mvp import generation_jobs as jobs
 from mvp.audio import StableAudioError
 from mvp.generation_usage import user_allowance
+from audio_metadata import version_metadata
 
 
 def _api_key():
@@ -16,12 +17,20 @@ def _api_key():
         raise BackendError("Set STABILITY_API_KEY in Streamlit Secrets to generate or check audio.") from None
 
 
-def _result(job, audio):
-    return {
+def _result(job, audio, saved=None):
+    result = {
         "prompt": job["prompt"], "duration": job["duration"], "signature": tuple(job["signature"]),
         "generation_id": job["provider_id"], "data": audio, "filename": "scenesound_generated.mp3",
         "mime": "audio/mpeg", "source": "generated",
+        **version_metadata(job),
     }
+    if saved:
+        # A saved name may have been edited after this job completed.
+        result.update(version_metadata(saved))
+        result["id"] = saved["id"]
+    elif job.get("media_id"):
+        result["id"] = job["media_id"]
+    return result
 
 
 def generation_controls(project, prompt, duration, signature, *, parent_version_id=None, feedback=""):
@@ -69,7 +78,7 @@ def generation_controls(project, prompt, duration, signature, *, parent_version_
                 st.success("Your completed generation is saved in this project.")
                 if st.button("Open completed audio", key=f"open_{widget_key}"):
                     saved = load_media(session, project_id, job["media_id"])
-                    st.session_state["audio_result"] = _result(job, saved["data"])
+                    st.session_state["audio_result"] = _result(job, saved["data"], saved)
 
         if jobs.can_forget(job):
             with st.expander("Trouble retrieving this request?"):
