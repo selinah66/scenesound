@@ -42,9 +42,9 @@ def render(project, root, pages):
                 st.rerun()
         if st.button('Use example video'):
             try:
-                set_video(st.session_state, project['id'], (root / 'examples/demo_video.mp4').read_bytes(), 'Example nighttime scene.mp4')
+                set_video(st.session_state, project['id'], (root / 'examples/demo_class.mp4').read_bytes(), 'demo_class.mp4')
                 state['upload_revision'] += 1
-            except OSError: st.error('The example video file is unavailable.')
+            except OSError: st.error('The class demo video is unavailable. Add examples/demo_class.mp4 or upload your own video.')
         if state['video']:
             st.caption(f"Selected: {state['video_name']}")
             st.video(state['video'])

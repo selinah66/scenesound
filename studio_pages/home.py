@@ -10,9 +10,9 @@ def render(project, root, pages):
     show_home_workspace(pages)
     features()
     st.subheader('Hear it in context')
-    st.caption('A prerecorded example: the same nighttime scene with a soundtrack. Press play to listen.')
-    example = root / 'static/home-demo.mp4'
+    st.caption('Class demo video. Press play to preview it.')
+    example = root / 'examples/demo_class.mp4'
     if example.exists():
         st.video(str(example))
     else:
-        st.info('The example is unavailable. You can use example footage on Preview & export.')
+        st.info('The class demo video is unavailable. Add examples/demo_class.mp4, or upload your own video on Preview & export.')
