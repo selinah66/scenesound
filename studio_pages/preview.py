@@ -69,7 +69,11 @@ def render(project, root, pages):
             key = 'preview_selected_audio'
             if st.session_state.get(key) not in records:
                 st.session_state[key] = keys[0]
-            chosen = st.selectbox('Audio to combine', keys, key=key, format_func=lambda i: audio_name(records[i]))
+            if len(keys) == 1:
+                chosen = keys[0]
+                st.caption(f'Using: {audio_name(records[chosen])}')
+            else:
+                chosen = st.selectbox('Audio to combine', keys, key=key, format_func=lambda i: audio_name(records[i]))
             selected = records[chosen]
             choose_audio(st.session_state, selected, project['id'])
             play_audio(selected)
@@ -82,6 +86,3 @@ def render(project, root, pages):
         show_video_preview(state['video'], selected['data'], project, 'selected', video_info=info, request=selected)
     elif not state['video']:
         st.info('Upload a video or choose Use example video to build your combined preview.')
-    with st.expander('Optional: edit or compare soundtracks'):
-        st.page_link(pages['edit'], label='Open soundtrack editor')
-        st.page_link(pages['compare'], label='Compare versions')

@@ -5,11 +5,7 @@ existing generation_jobs/cloud_storage modules.
 """
 from hashlib import sha256
 import streamlit as st
-from mvp.iteration import (
-    INTENSITY_OPTIONS, PACING_OPTIONS, REFINEMENT_TAGS, TONE_OPTIONS,
-    build_iteration_report, build_revised_prompt, create_version_record,
-    has_actionable_feedback, merge_preferences, summarize_feedback,
-)
+from mvp.iteration import create_version_record, summarize_feedback
 from mvp.refinement import QUICK_SUGGESTIONS, interpret_conversational_feedback
 from studio_state import set_prompt, signature, change_field
 
@@ -156,7 +152,11 @@ def render(project, state, pages=None):
             item = by_id[identity]
             text = f"v{item['version']} · {item.get('version_name') or item.get('mood') or 'Soundtrack'} ({item.get('duration')}s)"
             return text + (f" · from v{item['parent_version']}" if item.get('parent_version') else '')
-        parent_id = st.selectbox('Base version to revise', list(reversed(by_id)), format_func=label, key=key)
+        if len(by_id) == 1:
+            parent_id = next(iter(by_id))
+            st.caption(f'Revising: {label(parent_id)}')
+        else:
+            parent_id = st.selectbox('Base version to revise', list(reversed(by_id)), format_func=label, key=key)
         parent = by_id[parent_id]
         base_prompt = parent.get('prompt') or state['prompt'] or ''
         prior = dict(parent.get('preferences_snapshot') or {})
@@ -178,29 +178,7 @@ def render(project, state, pages=None):
                                 interpreted['assistant_summary'], pages=pages)
             except ValueError as error:
                 st.error(str(error))
-        with st.expander('Structured feedback controls'):
-            one, two, three = st.columns(3)
-            intensity = one.selectbox('Intensity adjustment', INTENSITY_OPTIONS, key=f'{pid}_fb_intensity')
-            pacing = two.selectbox('Pacing adjustment', PACING_OPTIONS, key=f'{pid}_fb_pacing')
-            tone = three.selectbox('Tone adjustment', TONE_OPTIONS, key=f'{pid}_fb_tone')
-            tags = st.multiselect('Refinement focus', REFINEMENT_TAGS, key=f'{pid}_fb_tags')
-            keep = st.text_input('Keep from this version', key=f'{pid}_fb_keep')
-            change = st.text_input('Specific change', key=f'{pid}_fb_change')
-            exclude = st.text_input('Exclude / avoid', key=f'{pid}_fb_exclude')
-            if st.button('Apply structured feedback', key=f'{pid}_apply_struct'):
-                feedback = dict(intensity=intensity, pacing=pacing, tone=tone, tags=tags,
-                                keep=keep, change=change, exclude=exclude)
-                try:
-                    if not has_actionable_feedback(feedback):
-                        raise ValueError('Choose an adjustment or enter keep/change/exclude notes.')
-                    prompt = build_revised_prompt(base_prompt, feedback, target_duration=state['duration'],
-                                                  prior_preferences=prior)
-                    _apply_revision(project, prompt, parent_id, feedback, merge_preferences(prior, feedback),
-                                    'Revised prompt ready. Review it before generating.', pages=pages)
-                except ValueError as error:
-                    st.warning(str(error))
-        st.download_button('Download iteration log', data=build_iteration_report(versions),
-                           file_name='scenesound_iteration_log.md', mime='text/markdown', key=f'{pid}_iteration_log')
+
 
 
 def saved_history_controls(project):
@@ -214,8 +192,13 @@ def saved_history_controls(project):
         key=f"{project['id']}_open_history"
         if st.session_state.get(key) not in by_id:
             st.session_state[key]=versions[-1]['version_id']
-        identity=st.selectbox('Version to open',list(reversed(by_id)),key=key,
-                              format_func=lambda item:f"v{by_id[item]['version']} · {by_id[item].get('version_name') or by_id[item].get('mood') or 'Soundtrack'}")
+        if len(by_id) == 1:
+            identity = next(iter(by_id))
+            item = by_id[identity]
+            st.caption(f"v{item['version']} · {item.get('version_name') or item.get('mood') or 'Soundtrack'}")
+        else:
+            identity=st.selectbox('Version to open',list(reversed(by_id)),key=key,
+                                  format_func=lambda item:f"v{by_id[item]['version']} · {by_id[item].get('version_name') or by_id[item].get('mood') or 'Soundtrack'}")
         row=by_id[identity]
         if row.get('feedback'):
             st.caption('Revision request: '+row['feedback'])

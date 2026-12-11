@@ -14,6 +14,11 @@ from google.api_core.exceptions import AlreadyExists, FailedPrecondition, Precon
 from firebase_backend import BackendError, _clients, get_project
 from studio_state import DEFAULTS, inputs
 
+class ProjectConflict(BackendError):
+    """A newer saved revision must be reloaded before this draft can be saved."""
+    is_conflict = True
+
+
 MAX_STATE_BYTES = 600_000
 HISTORY_FIELDS = {
     'version', 'version_id', 'generation_id', 'parent_version', 'parent_version_id', 'id', 'attempt_id',
@@ -171,9 +176,9 @@ def save_document(session, project_id, data, expected_version, kind='state'):
         else:
             result = ref.update(record, option=db.write_option(last_update_time=expected_version), timeout=15, retry=None)
     except (AlreadyExists, FailedPrecondition, PreconditionFailed):
-        raise BackendError('This project changed in another browser. Download your backup, then reload the saved project before saving again.') from None
+        raise ProjectConflict('This project changed in another browser. Download a backup in Advanced, then reload the saved project before saving again.') from None
     except Exception:
-        raise BackendError('The project save could not be confirmed. Retry Save project; no audio was generated.') from None
+        raise BackendError('The project save could not be confirmed. Use Retry saving; no audio was generated.') from None
     return result.update_time
 
 

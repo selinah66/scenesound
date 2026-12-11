@@ -15,7 +15,6 @@ from firebase_backend import (
     sign_in,
     sign_up,
     sign_out,
-    update_display_name,
 )
 
 
@@ -73,11 +72,8 @@ def _login_form(slot):
         creating = mode == "Create account"
         st.subheader("Create your SceneSound account" if creating else "Sign in to SceneSound")
         st.caption(
-            "Use at least 8 characters for your password. "
-            "Already have an account? Choose Sign in."
-            if mode == "Create account"
-            else "Welcome back! Sign in to open your projects. "
-                "New to SceneSound? Choose Create account."
+            "Save your scenes and soundtracks in your own projects."
+            if creating else "Open your projects and start shaping the sound of your scene."
         )
         notice_slot = st.empty()
         notice = st.session_state.pop("account_notice", None)
@@ -93,6 +89,12 @@ def _login_form(slot):
             password = st.text_input("Password", type="password", key="account_password")
             confirm = st.text_input('Confirm password', type='password') if mode == 'Create account' else None
             submitted = st.form_submit_button(mode, type="primary")
+        st.caption(
+            "Use at least 8 characters for your password. "
+            "Already have an account? Choose Sign in."
+            if creating else "Welcome back! Sign in to open your projects. "
+            "New to SceneSound? Choose Create account."
+        )
     if submitted:
         slot.empty()
         try:
@@ -172,20 +174,7 @@ def require_workspace():
 
         with st.expander("Profile"):
             st.caption(f"Role: {profile.get('role', 'client')}")
-            with st.form("account_profile"):
-                name = st.text_input(
-                    "Display name", value=profile.get("display_name", ""), max_chars=80,
-                )
-                save_name = st.form_submit_button("Save name")
-            if save_name:
-                try:
-                    update_display_name(session, name)
-                except BackendError as error:
-                    st.error(str(error))
-                except Exception:
-                    st.error("Your display name could not be saved. Try again later.")
-                else:
-                    st.success("Display name saved.")
+            st.caption(f"Name: {profile.get('display_name') or 'Not set'}")
 
         st.divider()
         st.subheader("Projects")
@@ -198,12 +187,16 @@ def require_workspace():
         project_ids = list(lookup)
         active_id = st.session_state.get("active_project_id")
         if project_ids:
-            selected_id = st.selectbox(
-                "Choose a project", options=project_ids,
-                index=project_ids.index(active_id) if active_id in project_ids else 0,
-                format_func=lambda key: f"{lookup[key].get('title', 'Untitled')} · {key[:6]}",
-                key="account_project_choice",
-            )
+            if len(project_ids) == 1:
+                selected_id = project_ids[0]
+                st.caption(f"Project: {lookup[selected_id].get('title', 'Untitled')}")
+            else:
+                selected_id = st.selectbox(
+                    "Choose a project", options=project_ids,
+                    index=project_ids.index(active_id) if active_id in project_ids else 0,
+                    format_func=lambda key: f"{lookup[key].get('title', 'Untitled')} · {key[:6]}",
+                    key="account_project_choice",
+                )
             if st.button(
                 "Open project", key="account_open_project",
                 disabled=selected_id == active_id,
@@ -229,8 +222,11 @@ def require_workspace():
             except Exception:
                 st.error("The project could not be created or opened. Check your project list before retrying.")
 
-        from project_tools_ui import show_restore_tools
-        show_restore_tools(session)
+        # Put the Advanced section below saved media when a project is active.
+        # Before a project is open, keep backup import available here.
+        if not active_id:
+            from project_tools_ui import show_restore_tools
+            show_restore_tools(session)
 
     if profile.get("role") == "admin" and st.session_state.get("show_generation_admin"):
         from admin_generation_ui import show_generation_dashboard

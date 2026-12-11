@@ -7,7 +7,7 @@ from editing_workspace import show_sound_workspace
 from firebase_ui import require_workspace, _log_out
 from firebase_backend import BackendError
 from project_state import initialize, sync
-from project_tools_ui import show_project_tools
+from project_tools_ui import show_project_tools, show_restore_tools
 from media_ui import show_saved_media
 from studio_pages import home, scene, generate, preview, edit, compare
 from studio_state import inputs
@@ -67,10 +67,9 @@ else:
             st.session_state[key] = st.session_state[key]
     st.caption(f"Project: {project['title']}")
     with st.sidebar:
-        show_project_tools(project)
+        save_status = st.empty()
         show_saved_media(project)
-    if error := st.session_state.get('_workspace_save_error'):
-        st.warning(error)
+        show_restore_tools(st.session_state['firebase_session'])
     if result := st.session_state.get('audio_result'):
         remember_completed(project, result)
     st.html('<style>.st-key-studio_editor_mount{' + ('display:block' if editing else 'display:none') + '}</style>')
@@ -87,11 +86,26 @@ else:
                 from studio_pages.edit import result_actions
                 result_actions(project, pages)
     finally:
-        try:
-            sync(st.session_state, project['id'])
-        except BackendError as error:
-            st.session_state['_workspace_save_error'] = str(error)
-        except Exception:
-            st.session_state['_workspace_save_error'] = 'Project autosave could not be confirmed. Use Save project now or download a backup before leaving.'
+        # A conflict requires an explicit reload; do not keep attempting writes
+        # against a version that another browser has already replaced.
+        if not st.session_state.get('_workspace_save_conflict'):
+            try:
+                sync(st.session_state, project['id'])
+            except BackendError as error:
+                st.session_state['_workspace_save_error'] = str(error)
+                st.session_state['_workspace_save_conflict'] = bool(getattr(error, 'is_conflict', False))
+                st.session_state.pop('_workspace_saved_project', None)
+            except Exception:
+                st.session_state['_workspace_save_error'] = 'Project autosave could not be confirmed. Retry saving, or download a backup in Advanced before leaving.'
+                st.session_state['_workspace_save_conflict'] = False
+                st.session_state.pop('_workspace_saved_project', None)
+            else:
+                st.session_state.pop('_workspace_save_error', None)
+                st.session_state.pop('_workspace_save_conflict', None)
+                st.session_state['_workspace_saved_project'] = project['id']
+    # Populate the reserved sidebar slot after saving, never before the attempt.
+    with st.sidebar:
+        with save_status.container():
+            show_project_tools(project)
 
 closing(paged=True)

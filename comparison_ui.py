@@ -74,8 +74,12 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                 key = "comparison_library_selection"
                 if key in st.session_state:
                     st.session_state[key] = [v for v in st.session_state[key] if v in valid]
-                saved_ids = st.multiselect("Saved audio to compare", list(library),
-                    format_func=lambda i: f"{library[i].get('version_name') or library[i]['filename']} · {library[i].get('mood') or 'Unspecified'} · {i[:6]}", key=key, max_selections=4)
+                if len(library) == 1:
+                    saved_ids = list(library)
+                    st.caption(f"Available: {library[saved_ids[0]].get('version_name') or library[saved_ids[0]]['filename']}")
+                else:
+                    saved_ids = st.multiselect("Saved audio to compare", list(library),
+                        format_func=lambda i: f"{library[i].get('version_name') or library[i]['filename']} · {library[i].get('mood') or 'Unspecified'} · {i[:6]}", key=key, max_selections=4)
                 if st.button("Add saved versions", disabled=not saved_ids):
                     # Each load rechecks project ownership in the shared backend.
                     for media_id in saved_ids:
@@ -118,15 +122,26 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
             st.info("Generate a soundtrack, load saved audio, or try the demo to start comparing.")
             return
         moods = sorted({v["mood"] for v in versions.values()})
-        mood = st.selectbox("Browse by mood", ["All moods"] + moods, key="comparison_mood_filter")
+        if len(moods) > 1:
+            if st.session_state.get("comparison_mood_filter", "All moods") not in ["All moods"] + moods:
+                st.session_state["comparison_mood_filter"] = "All moods"
+            mood = st.selectbox("Browse by mood", ["All moods"] + moods, key="comparison_mood_filter")
+        else:
+            # Do not apply a stale filter while the only available mood changes.
+            mood = "All moods"
+            st.session_state.pop("comparison_mood_filter", None)
         visible = [i for i, v in versions.items() if mood == "All moods" or v["mood"] == mood]
         st.caption(f"{len(versions)} version(s) in this session. Save your choice to keep its name and details with the project.")
         key = "comparison_tray"
         if key in st.session_state:
             st.session_state[key] = [i for i in st.session_state[key] if i in visible]
-        chosen = st.multiselect("Versions on screen (up to four)", visible,
-            default=visible[:4] if key not in st.session_state else None,
-            format_func=lambda i: f"{versions[i]['name']} · {i[:6]}", max_selections=4, key=key)
+        if len(visible) == 1:
+            chosen = visible[:]
+            st.session_state[key] = chosen
+        else:
+            chosen = st.multiselect("Versions on screen (up to four)", visible,
+                default=visible[:4] if key not in st.session_state else None,
+                format_func=lambda i: f"{versions[i]['name']} · {i[:6]}", max_selections=4, key=key)
         if not chosen:
             st.info("Select at least one version to inspect and export it.")
             return
@@ -164,7 +179,7 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                     raise PreviewError("Choose a clip at least one second long.")
                 length = st.slider("Comparison preview length (seconds)", 1, maximum, min(10, maximum),
                                    key=f"comparison_length_{clip_id[:12]}") if maximum > 1 else 1
-                st.caption("Uses your uploaded clip" if video_bytes else "Uses the Prototype 3 demo clip")
+                st.caption("Uses your uploaded clip" if video_bytes else "Uses the example clip")
                 st.caption("Both versions use the same duration and full soundtrack volume. Original clip audio is replaced. Shorter soundtracks end in silence.")
                 if st.button("Build comparison previews", type="primary"):
                     # Only the explicit build action performs media work. Changing

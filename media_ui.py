@@ -79,12 +79,16 @@ def show_saved_media(project):
         lookup = {record["id"]: record for record in records}
         if st.session_state.get("saved_media_choice") not in lookup:
             st.session_state.pop("saved_media_choice", None)
-        selected = st.selectbox(
-            "Choose a saved file", options=list(lookup), key="saved_media_choice",
-            format_func=lambda key: (
-                f"{lookup[key].get('version_name') or lookup[key]['filename']} · {lookup[key]['source']} · {key[:6]}"
-            ),
-        )
+        if len(lookup) == 1:
+            selected = next(iter(lookup))
+            st.caption(f"Saved file: {lookup[selected].get('version_name') or lookup[selected]['filename']}")
+        else:
+            selected = st.selectbox(
+                "Choose a saved file", options=list(lookup), key="saved_media_choice",
+                format_func=lambda key: (
+                    f"{lookup[key].get('version_name') or lookup[key]['filename']} · {lookup[key]['source']} · {key[:6]}"
+                ),
+            )
         if st.button("Open saved file", key="open_saved_media"):
             try:
                 with st.spinner("Opening your saved file…"):
