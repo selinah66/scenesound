@@ -34,11 +34,15 @@ def show_generation_dashboard(session):
     users = report["users"]
     left, middle, right = st.columns(3)
     left.metric("Active jobs", len(active))
-    middle.metric("Daily slots used", sum(row["used"] for row in users))
-    right.metric("Users at limit", sum(row["used"] >= report["limit"] for row in users))
-    st.caption(f"Usage for {report['day']} UTC · {report['limit']} slots per user")
+    middle.metric("Generations today", sum(row["used"] for row in users))
+    limit = report["limit"]
+    if limit is None:
+        right.metric("Daily limit", "Unlimited")
+    else:
+        right.metric("Users at limit", sum(row["used"] >= limit for row in users))
+    st.caption(f"Usage for {report['day']} UTC")
     if users:
-        st.dataframe([{"User ID": row["owner_id"], "Slots used": row["used"]}
+        st.dataframe([{"User ID": row["owner_id"], "Generations": row["used"]}
                       for row in sorted(users, key=lambda row: -row["used"])], hide_index=True)
     if active:
         st.write("Active jobs, oldest first")
@@ -53,7 +57,7 @@ def show_generation_dashboard(session):
         st.dataframe([
             {"Updated (UTC)": job["updated_at"].isoformat(timespec="seconds"),
              "Attempt": job["attempt_id"], "User ID": job["owner_id"], "Project ID": job["project_id"],
-             "Status": job["status"], "Counts toward limit": job["charged"], "Issue": job.get("issue", "")}
+             "Status": job["status"], "Counted in usage": job["charged"], "Issue": job.get("issue", "")}
             for job in report["recent"]
         ], hide_index=True)
     else:

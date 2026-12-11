@@ -9,25 +9,24 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 import firebase_backend as backend
 
 
-DEFAULT_DAILY_GENERATION_LIMIT = 4
-
-
 def daily_limit():
-    """Allow a deployment to override the daily allowance."""
+    """Return the optional deployment cap. None means unlimited."""
     value = os.environ.get("SCENESOUND_DAILY_GENERATION_LIMIT")
     if value is None:
         import streamlit as st
         try:
-            value = st.secrets.get("SCENESOUND_DAILY_GENERATION_LIMIT", DEFAULT_DAILY_GENERATION_LIMIT)
+            value = st.secrets.get("SCENESOUND_DAILY_GENERATION_LIMIT")
         except FileNotFoundError:
-            value = DEFAULT_DAILY_GENERATION_LIMIT
+            value = None
+    if value is None or str(value).strip().lower() == "unlimited":
+        return None
     try:
         limit = int(str(value))
         if limit < 0:
             raise ValueError
         return limit
     except (TypeError, ValueError):
-        raise backend.BackendError("Set SCENESOUND_DAILY_GENERATION_LIMIT to a nonnegative whole number.") from None
+        raise backend.BackendError("Set SCENESOUND_DAILY_GENERATION_LIMIT to 'unlimited' or a nonnegative whole number.") from None
 
 
 def utc_day():

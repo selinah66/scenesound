@@ -52,9 +52,10 @@ def _reserve(db, slot, expected_time, job):
         previous = current.to_dict() or {}
         if current.update_time != expected_time or previous.get("status") in ACTIVE:
             raise JobChanged("The generation changed in another session. Reload its status.")
-        usage = ledger.get(transaction=tx).to_dict() or {}
-        if usage.get("used", 0) >= limit:
-            raise BackendError("Your daily generation limit is reached. Your allowance resets at 00:00 UTC.")
+        if limit is not None:
+            usage = ledger.get(transaction=tx).to_dict() or {}
+            if usage.get("used", 0) >= limit:
+                raise BackendError("Your daily generation limit is reached. Your allowance resets at 00:00 UTC.")
         tx.set(ledger, {"owner_id": job["owner_id"], "day": job["day"],
                         "used": firestore.Increment(1)}, merge=True)
         tx.set(slot, job)

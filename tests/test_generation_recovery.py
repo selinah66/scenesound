@@ -33,7 +33,7 @@ class RecoveryTests(TestCase):
         db = firestore.Client(project="demo-scenesound", credentials=AnonymousCredentials())
         self.addCleanup(db.close)
         self.db = db
-        self.enterContext(patch.dict(environ, {"SCENESOUND_DAILY_GENERATION_LIMIT": "4"}))
+        self.enterContext(patch.dict(environ, {"SCENESOUND_DAILY_GENERATION_LIMIT": "unlimited"}))
         for module in ("firebase_backend", "mvp.generation_jobs", "project_state", "cloud_storage"):
             self.enterContext(patch(f"{module}._clients", return_value=(None, db)))
         self.enterContext(patch("firebase_backend.require_user", side_effect=lambda session: session))
@@ -131,6 +131,33 @@ class RecoveryTests(TestCase):
         self.post.assert_called_once()
         jobs.forget(self.session, self.project_id, self.read().update_time)
         self.assertEqual(self.read().to_dict()["status"], "dismissed")
+
+    def test_fifth_generation_succeeds_without_a_configured_limit(self):
+        environ.pop("SCENESOUND_DAILY_GENERATION_LIMIT")
+        with patch("streamlit.secrets", {}):
+            for _ in range(4):
+                jobs.submit(self.session, self.project_id, self.read().update_time, *REQUEST)
+                jobs.check(self.session, self.project_id, self.read().update_time, "key")
+            app = AppTest.from_string("""
+import streamlit as st
+from generation_ui import generation_controls
+generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain", "Calm", "Ambience", 10))
+""")
+            app.secrets["STABILITY_API_KEY"] = "test-key"
+            app.session_state["firebase_session"] = self.session
+            app.session_state["project"] = {"id": self.project_id}
+            app.run()
+            generate = next(button for button in app.button if button.label == "Generate audio")
+            self.assertFalse(generate.disabled)
+            generate.click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(self.read().to_dict()["status"], "pending")
+            jobs.check(self.session, self.project_id, self.read().update_time, "key")
+            allowance = user_allowance(self.session)
+        self.assertIsNone(allowance["limit"])
+        self.assertEqual(allowance["used"], 5)
+        self.assertEqual(self.post.call_count, 5)
+        self.assertEqual(self.read().to_dict()["status"], "ready")
 
     def test_last_slot_is_atomic_across_projects_and_independent_for_other_users(self):
         self.enterContext(patch.dict(environ, {"SCENESOUND_DAILY_GENERATION_LIMIT": "1"}))
