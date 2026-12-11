@@ -13,11 +13,12 @@
   <header class="toolbar">
     <div><h1 id="workspace-title">Sound workspace</h1><p id="project-name"></p></div>
     <div class="actions">
-      <button id="save-mix" class="button">Save version</button>
-      <button id="export-mix" class="button primary">Export ↗</button>
+      <button id="save-mix" class="button">Save mix version</button>
+      <button id="export-mix" class="button primary">Download audio / video</button>
     </div>
   </header>
   <p id="notice" class="notice" role="status">Opening workspace…</p>
+  <ol class="editor-steps" aria-label="Editing workflow"><li><b>1</b> Add layers</li><li><b>2</b> Trim &amp; fade</li><li><b>3</b> Save two mixes</li><li><b>4</b> Compare &amp; download</li></ol>
   <div class="workspace-grid">
     <aside class="library" aria-labelledby="bins-title">
       <div class="panel-heading"><h2 id="bins-title">Mood bins</h2><button id="new-bin" class="icon" aria-label="Create mood bin">＋</button></div>
@@ -40,6 +41,15 @@
         <span id="original-status" class="original-status"></span>
       </div>
       <label class="sr-only" for="seek">Scene playhead</label><input id="seek" class="seek" type="range" min="0" max="1" step="0.01" value="0">
+      <section class="ab-panel" aria-labelledby="ab-title">
+        <h2 id="ab-title">A/B mix comparison</h2>
+        <p class="help">Save two mix versions, then switch at the same scene position. Your timeline edits stay intact.</p>
+        <div class="ab-choices">
+          <div><label for="compare-a">Version A</label><select id="compare-a"></select><button id="play-a" class="button" aria-pressed="false">Play A</button></div>
+          <div><label for="compare-b">Version B</label><select id="compare-b"></select><button id="play-b" class="button" aria-pressed="false">Play B</button></div>
+        </div>
+        <p id="ab-status" class="help" role="status">Save a mix version to start comparing.</p>
+      </section>
     </section>
 
     <section class="inspector" aria-labelledby="inspector-title">
@@ -54,7 +64,7 @@
         </div>
         <section id="clip-panel" class="inspector-body" role="tabpanel" aria-labelledby="tab-clip">
           <div class="row"><h3>Trim &amp; fades</h3><button id="reset-clip" class="text-button">Reset</button></div>
-          <div id="clip-waveform"></div>
+          <div id="clip-waveform"></div><p class="help">Trim keeps the clip at its scene time. Audio outside the in/out points is silent.</p>
           <div class="trim-fields">
             <label>In point (s)<input id="trim-in" type="number" min="0" step="0.01"></label>
             <label>Out point (s)<input id="trim-out" type="number" min="0" step="0.01"></label>
@@ -76,8 +86,8 @@
     <section class="timeline" aria-labelledby="timeline-title">
       <div class="panel-heading timeline-heading">
         <h2 id="timeline-title">Scene timeline</h2>
-        <p class="help">Select a clip · drag an edge to trim</p>
-        <button id="add-track" class="button">＋ Add custom track</button>
+        <p class="help">Layer sounds · M = mute · S = solo</p>
+        <button id="add-track" class="button">＋ Add audio layer</button>
       </div>
       <div class="timeline-scroll">
         <div class="timeline-inner">
@@ -119,6 +129,9 @@
     <label for="format">Format</label><select id="format"><option value="wav">WAV · audio</option><option value="mp3">MP3 · audio</option><option value="mp4">MP4 · video with mix</option></select>
     <label for="scope">Include</label><select id="scope"><option value="mix">Full audible mix</option><option value="clip">Selected clip</option></select>
     <p class="help" id="export-note"></p><p id="export-error" class="error" role="alert"></p>
+    <audio id="export-audio" controls preload="metadata" aria-label="Prepared audio download" hidden></audio>
+    <video id="export-video" controls playsinline preload="metadata" aria-label="Prepared video download" hidden></video>
+    <p id="export-ready" class="help" role="status" hidden></p>
     <a id="export-link" class="button primary" download hidden>Download</a>
     <div class="actions dialog-actions"><button type="button" data-close class="button">Close</button><button id="start-export" class="button primary">Prepare download</button></div>
   </form>

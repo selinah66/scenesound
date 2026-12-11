@@ -5,7 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from comparison_state import workspace, remember_version, choose_version, preview_identity
-from prototype3_comparison.player import player_html
+from comparison_player.player import player_html
 
 
 def audio(data=b"audio", **kwargs):
@@ -127,14 +127,19 @@ def test_preview_build_is_explicit_and_reused_on_rerun():
         assert render.call_args.args[0] == {"A": b"preview", "B": b"preview"}
 
 
-def test_saved_library_uses_owner_checked_load_and_reopens_choice():
+@pytest.mark.parametrize("multiple", [False, True])
+def test_saved_library_uses_owner_checked_load_and_reopens_choice(multiple):
     record = {**audio(), "id": "saved-id", "kind": "audio", "project_id": "offline-project"}
-    with patch("comparison_ui.list_media", return_value=[record]), \
+    library = [record, {**record, "id": "other-id"}] if multiple else [record]
+    with patch("comparison_ui.list_media", return_value=library), \
             patch("comparison_ui.load_media", return_value=record) as load:
         at = comparison_app()
         at.session_state["firebase_session"] = "verified-session"
         at.run().button(key="comparison_load_library").click().run()
-        at.multiselect(key="comparison_library_selection").set_value(["saved-id"]).run()
+        if multiple:
+            at.multiselect(key="comparison_library_selection").set_value(["saved-id"]).run()
+        else:
+            assert not any(w.key == "comparison_library_selection" for w in at.multiselect)
         next(b for b in at.button if b.label == "Add saved versions").click().run()
         assert not at.exception
         load.assert_called_once_with("verified-session", "offline-project", "saved-id")

@@ -34,6 +34,7 @@
   let libraryLoaded = false;
   let savedLibrary = {assignments: {}, names: {}};
   let exportUrl;
+  const comparisons = {a: "", b: ""};
   let queuedRequest = Promise.resolve();
   const video = $("scene-video");
 
@@ -155,7 +156,7 @@
     }
     // The common app frame keeps this component mounted between pages. Pause
     // hidden playback while retaining all tracks, takes and unsaved edits.
-    if (config.active === false) stop();
+    if (config.active === false) { stop(); clearExportPlayback(); }
     $("project-name").textContent = config.title;
     for (const record of config.audio) media.set(record.id, record);
     if (config.picture?.id !== picture?.id) {
@@ -319,10 +320,39 @@
     drawLibrary();
     drawTimeline();
     drawInspector();
+    drawComparison();
     const empty = !allTracks().length;
     $("save-mix").disabled = empty;
     $("export-mix").disabled = empty;
     resize();
+  }
+
+  function drawComparison() {
+    const candidates = [...mixes.values()].filter(mix => mix.picture === picture?.id);
+    for (const slot of ["a", "b"]) {
+      if (!candidates.some(mix => mix.id === comparisons[slot])) {
+        comparisons[slot] = candidates[slot === "a" ? 0 : 1]?.id || "";
+      }
+      const select = $("compare-" + slot);
+      select.innerHTML = '<option value="">Choose saved mix</option>' + candidates.map(mix =>
+        `<option value="${mix.id}">${escape(mix.name)} · ${escape(bins.get(mix.bin))}</option>`).join("");
+      select.value = comparisons[slot];
+      $("play-" + slot).disabled = !comparisons[slot];
+      $("play-" + slot).setAttribute("aria-pressed", String(Boolean(playing?.mixId) && playing.mixId === comparisons[slot]));
+    }
+    $("ab-status").textContent = playing?.mixId
+      ? `Listening to ${mixes.get(playing.mixId).name}. Switch A/B to compare this moment.`
+      : candidates.length < 2 ? "Save two different mixes to compare their trims, fades and layers." : "Ready. A/B plays saved snapshots; the main Play button plays your current timeline.";
+  }
+
+  for (const slot of ["a", "b"]) {
+    $("compare-" + slot).onchange = event => {
+      const chosen = event.target.value;
+      stop();
+      comparisons[slot] = chosen;
+      drawComparison();
+    };
+    $("play-" + slot).onclick = () => void play(false, comparisons[slot]);
   }
 
   function useTake(take) {
@@ -359,7 +389,7 @@
   }
 
   function updateHead() {
-    const length = total();
+    const length = playing?.limit || total();
     $("seek").max = length;
     $("seek").value = head;
     $("clock").value = time(head) + " / " + time(length);
@@ -368,11 +398,13 @@
 
   function seek(position) {
     const restart = playing && !playing.single;
+    const mixId = playing?.mixId;
+    const limit = playing?.limit || total();
     stop();
-    head = clamp(position, 0, total());
+    head = clamp(position, 0, limit);
     if (picture && Number.isFinite(video.duration)) video.currentTime = Math.min(head, video.duration);
     updateHead();
-    if (restart) void play(false);
+    if (restart) void play(false, mixId);
   }
 
   function stop(reset = false, cancel = true) {
@@ -395,22 +427,29 @@
     $("play-mix").textContent = "▶";
     $("play-mix").setAttribute("aria-label", "Play mix");
     updateHead();
+    drawComparison();
   }
 
   const rowsFor = list => list.map(track => ({track, clip: track.clip, buffer: sources.get(track.clip.source).buffer}));
 
-  async function play(single) {
+  async function play(single, mixId = null) {
+    const switching = Boolean(playing);
     stop();
     const ticket = intent;
     try {
       const track = selection();
-      const rows = rowsFor(single ? [track] : allTracks());
+      const mix = mixId ? mixes.get(mixId) : null;
+      if (mixId && (!mix || mix.picture !== picture?.id)) return;
+      const rows = rowsFor(mix ? [mix.original, ...mix.tracks].filter(Boolean) : single ? [track] : allTracks());
       if (!rows.length) return;
       const context = A.audio();
       await context.resume();
       if (ticket !== intent) return;
       if (single) head = track.clip.start;
-      else if (head >= total() - .02) head = 0;
+      const limit = single ? track.clip.end : mix?.duration || total();
+      if (!single && head >= limit - .02) head = mixId && switching ? Math.max(0, limit - .05) : 0;
+      clearExportPlayback();
+      window.parent.postMessage("scenesound:comparison-play", "*");
       if (!single && picture && head < picture.seconds) {
         video.currentTime = head;
         await video.play();
@@ -420,9 +459,9 @@
       master.connect(context.destination);
       const at = context.currentTime + .025;
       const origin = head;
-      const limit = single ? track.clip.end : total();
       const nodes = A.schedule(context, master, rows, head, at, single);
-      playing = {nodes, master, single};
+      playing = {nodes, master, single, mixId, limit};
+      drawComparison();
       $("play-mix").textContent = "Ⅱ";
       $("play-mix").setAttribute("aria-label", "Pause mix");
       const tick = () => {
@@ -439,17 +478,17 @@
   }
 
   function levels() {
-    if (!playing) return;
+    if (!playing || playing.mixId) return;
     for (const {track, gain} of playing.nodes) {
       const volume = playing.single || A.audible(allTracks(), track) ? track.volume / 100 : 0;
       gain.gain.setTargetAtTime(volume, A.audio().currentTime, .02);
     }
   }
 
-  function openDialog(dialog) {
-    dialog.showModal();
+  function positionDialog(dialog) {
     // Keep the modal in the visible part of the component when the host page is scrolled.
-    const frame = window.frameElement;
+    let frame;
+    try { frame = window.frameElement; } catch (_) { return; }
     if (!frame) return;
     const {top, bottom} = frame.getBoundingClientRect();
     const first = Math.max(0, -top);
@@ -459,6 +498,19 @@
     dialog.style.maxHeight = Math.max(80, last - first - 16) + "px";
     dialog.style.top = Math.max(first + 8, first + (last - first - dialog.offsetHeight) / 2) + "px";
   }
+
+  function openDialog(dialog) {
+    dialog.showModal();
+    positionDialog(dialog);
+  }
+  const positionOpenDialogs = () => {
+    for (const dialog of document.querySelectorAll("dialog[open]")) positionDialog(dialog);
+  };
+  const dialogObserver = new ResizeObserver(positionOpenDialogs);
+  for (const form of document.querySelectorAll("dialog form")) dialogObserver.observe(form);
+  // Same-origin Streamlit embeds can keep dialogs within the host's visible area.
+  try { window.parent.addEventListener("scroll", positionOpenDialogs, true); } catch (_) {}
+  window.addEventListener("resize", positionOpenDialogs);
 
   function showName(title, label, bin, apply) {
     nameAction = apply;
@@ -550,7 +602,7 @@
 
   function addDialog(track) {
     targetTrack = track;
-    $("add-title").textContent = track ? "Add take to " + track.name : "Add custom track";
+    $("add-title").textContent = track ? "Add take to " + track.name : "Add audio layer";
     const candidates = [...media.values()].map(source => `<option value="${escape(source.id)}">${escape(source.name)}</option>`);
     $("add-source").innerHTML = candidates.join("") + '<option value="upload">Upload an audio file</option>';
     simplifySelect($("add-source"));
@@ -569,7 +621,16 @@
     if (record && !targetTrack) $("add-category").value = record.kind;
   }
 
+  function clearExportPlayback(reset = false) {
+    for (const id of ["export-audio", "export-video"]) {
+      $(id).pause();
+      if (reset) { $(id).removeAttribute("src"); $(id).load(); $(id).hidden = true; }
+    }
+    if (reset) $("export-ready").hidden = true;
+  }
+
   function updateExport() {
+    clearExportPlayback(true);
     const format = $("format").value;
     const enabled = format !== "mp4" || picture;
     if (format === "mp4" || !selection()) $("scope").value = "mix";
@@ -590,6 +651,11 @@
     $("export-link").download = filename;
     $("export-link").textContent = "Download " + filename.split(".").pop().toUpperCase();
     $("export-link").hidden = false;
+    const player = $(filename.endsWith(".mp4") ? "export-video" : "export-audio");
+    player.src = url;
+    player.hidden = false;
+    $("export-ready").textContent = "Ready to preview and download. This file includes the edits you prepared.";
+    $("export-ready").hidden = false;
   }
 
   $("timeline-tracks").addEventListener("click", event => {
@@ -785,7 +851,7 @@
   };
 
   $("format").onchange = $("scope").onchange = updateExport;
-  $("export-mix").onclick = () => {updateExport(); openDialog($("export-dialog"));};
+  $("export-mix").onclick = () => {stop(); updateExport(); openDialog($("export-dialog"));};
   $("export-form").onsubmit = async event => {
     event.preventDefault();
     const format = $("format").value;
@@ -795,6 +861,7 @@
     $("start-export").textContent = "Preparing…";
     $("export-link").hidden = true;
     $("export-error").textContent = "";
+    clearExportPlayback(true);
     try {
       stop();
       const duration = single ? track.clip.end - track.clip.start : total();
@@ -818,6 +885,21 @@
   for (const button of document.querySelectorAll("[data-close]")) {
     button.onclick = () => button.closest("dialog").close();
   }
+
+  $("export-dialog").addEventListener("close", () => clearExportPlayback());
+  for (const id of ["export-audio", "export-video"]) {
+    $(id).addEventListener("play", () => {
+      stop();
+      $(id === "export-audio" ? "export-video" : "export-audio").pause();
+      window.parent.postMessage("scenesound:comparison-play", "*");
+    });
+  }
+  window.addEventListener("message", event => {
+    if (event.source === window.parent && event.data === "scenesound:pause") {
+      stop();
+      clearExportPlayback();
+    }
+  });
 
   let pendingUpdate = Promise.resolve();
   window.addEventListener("message", event => {
