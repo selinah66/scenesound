@@ -4,7 +4,7 @@ import math
 
 import streamlit as st
 
-from media_ui import save_video_button
+from media_autosave import autosave_media
 from scene_preview import PreviewError, probe_video_metadata
 from firebase_backend import BackendError
 from google.api_core.exceptions import GoogleAPICallError
@@ -52,13 +52,13 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
     maximum = min(30, max(1, math.floor(video_info["duration"])))
     requested = (request or {}).get("duration")
     default = min(maximum, max(1, int(requested or 10)))
-    with st.expander("Mix and preview settings"):
+    with st.expander("Video preview settings · volume, fade & original sound"):
         if maximum == 1:
             length = 1
             st.caption("Preview length: 1 second.")
         else:
             length = st.slider(
-                "Preview length (seconds)", 1, maximum, default, key=f"{prefix}_length",
+                "Video preview length (seconds)", 1, maximum, default, key=f"{prefix}_length",
             )
         volume = st.slider("Soundtrack volume (%)", 0, 100, 100, key=f"{prefix}_volume") / 100
         max_fade = min(5.0, float(length))
@@ -117,12 +117,8 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
             "Download final video", data=preview_bytes,
             file_name=filename, mime="video/mp4", key=f"download_{source}_preview",
         )
-        if st.session_state[state_key].get("cached"):
-            st.caption("Saved to this project. Matching footage and mix settings reuse this preview.")
-        else:
-            st.caption("This preview is available locally. Its private cache save could not be confirmed.")
-            save_video_button(
-                project, preview_bytes, filename=filename, key=f"save_{source}_preview",
-                prompt=(request or {}).get("prompt", ""),
-                source="sample_preview" if source == "test" else "generated_preview",
-            )
+        if not st.session_state[state_key].get("cached"):
+            autosave_media(project, {'data': preview_bytes, 'filename': filename,
+                'mime': 'video/mp4', 'prompt': (request or {}).get('prompt', ''),
+                'source': 'sample_preview' if source == 'test' else 'generated_preview'},
+                key=f"retry_{source}_preview_save", kind='video')

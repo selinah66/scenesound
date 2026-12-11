@@ -42,7 +42,7 @@ No runtime modules, media or features were deleted. No source packages, tests, m
 
 - app.py, complete studio_pages/ and editing_workspace/ folders.
 - mvp/: the final app still imports its NLP, generation, usage and cache modules.
-- prototype3_comparison/player.py: imported by comparison_ui.py and comparison tests.
+- comparison_player/player.py: imported by comparison_ui.py and comparison tests.
 - ui/, static/, data/ and the demo media referenced by the app/tests.
 - firebase_backend.py, firebase_ui.py, cloud_storage.py, project state/backup helpers, generation and media modules.
 - requirements.txt, packages.txt and .streamlit/config.toml for the current deployment.

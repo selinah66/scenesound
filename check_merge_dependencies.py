@@ -5,6 +5,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 REQUIRED = {
+    'browser_session.py': ['sync_browser_session', 'queue_save', 'queue_clear'],
+    'firebase_ui.py': ['show_home_workspace', 'require_workspace'],
     'studio_pages/__init__.py': [],
     'studio_pages/home.py': ['render'],
     'studio_pages/scene.py': ['render'],

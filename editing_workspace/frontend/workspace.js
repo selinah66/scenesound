@@ -223,8 +223,7 @@
       const seconds = isMix ? item.duration : item.clip.end - item.clip.start;
       const details = isMix ? "Full mix" : item.kind;
       const actions = isMix
-        ? `<button class="text-button" data-compare="${item.id}">Add to comparison</button>` +
-          (config.cloud ? `<button class="text-button" data-cloud="${item.id}">Save WAV to project</button>` : "")
+        ? `<button class="text-button" data-compare="${item.id}">Add to comparison</button>`
         : "";
       return `<article class="asset"><h3>${escape(item.name)}</h3><p class="help">${escape(details)} · ${seconds.toFixed(1)}s</p>
         <div class="actions"><button class="text-button" data-use="${item.id}">${isMix ? "Open mix" : "Use in mix"}</button>
@@ -339,7 +338,7 @@
         comparisons[slot] = candidates[slot === "a" ? 0 : 1]?.id || "";
       }
       const select = $("compare-" + slot);
-      select.innerHTML = '<option value="">Choose saved mix</option>' + candidates.map(mix =>
+      select.innerHTML = '<option value="">Choose completed version</option>' + candidates.map(mix =>
         `<option value="${mix.id}">${escape(mix.name)} · ${escape(bins.get(mix.bin))}</option>`).join("");
       select.value = comparisons[slot];
       $("play-" + slot).disabled = !comparisons[slot];
@@ -347,7 +346,7 @@
     }
     $("ab-status").textContent = playing?.mixId
       ? `Listening to ${mixes.get(playing.mixId).name}. Switch A/B to compare this moment.`
-      : candidates.length < 2 ? "Save two different mixes to compare their trims, fades and layers." : "Ready. A/B plays saved snapshots; the main Play button plays your current timeline.";
+      : candidates.length < 2 ? "Create two different versions to compare their trims, fades and layers." : "Ready. A/B plays saved snapshots; the main Play button plays your current timeline.";
   }
 
   for (const slot of ["a", "b"]) {
@@ -517,8 +516,9 @@
   try { window.parent.addEventListener("scroll", positionOpenDialogs, true); } catch (_) {}
   window.addEventListener("resize", positionOpenDialogs);
 
-  function showName(title, label, bin, apply) {
+  function showName(title, label, bin, apply, actionLabel = "Apply name") {
     nameAction = apply;
+    $("name-submit").textContent = actionLabel;
     $("name-title").textContent = title;
     $("edit-name").value = label || "";
     $("name-bin-field").hidden = bin == null;
@@ -537,8 +537,8 @@
       }
       if (!id && bins.size >= 24) throw new Error("This workspace can hold up to 24 mood bins.");
       bins.set(id || uid(), name.slice(0, 48));
-      notice("Mood bin saved.");
-    });
+      notice("Mood bin updated.");
+    }, id ? "Apply name" : "Create mood bin");
   }
 
   async function persistLibrary() {
@@ -578,6 +578,8 @@
     mixes.set(mix.id, mix);
     const result = await request("stash", {wav: await blobBase64(blob), name, version: mix.id,
       parent: mix.parent, mood: bins.get(bin), prompt: mix.prompt});
+    mix.saved = Boolean(result.saved);
+    draw();
     notice(result.message);
   }
 
@@ -589,7 +591,7 @@
     selected = tracks[0]?.id;
     parentVersion = mix.id;
     draw();
-    notice(`Opened "${mix.name}". Save a new version to keep further edits.`);
+    notice(`Opened "${mix.name}". Create a new version to save further edits.`);
   }
 
   async function handoff(mix, action, button) {
@@ -600,6 +602,7 @@
         wav: await blobBase64(mix.blob), name: mix.name, version: mix.id,
         parent: mix.parent, mood: bins.get(mix.bin), prompt: mix.prompt,
       });
+      if (result.saved) { mix.saved = true; draw(); }
       notice(result.message);
     } catch (error) { notice(error.message); }
     finally {button.disabled = false;}
@@ -768,10 +771,10 @@
   $("save-take").onclick = () => {
     const track = selection();
     const active = takes.get(track.take);
-    showName("Save edited take", track.name + " edit", active.bin, (name, bin) => {
+    showName("Keep alternative take", track.name + " edit", active.bin, (name, bin) => {
       storeTake(track, track.clip, name, bin);
-      notice("Saved edited take. The source take is still in the library.");
-    });
+      notice("Alternative take kept for this visit. Create a version to save the completed audio.");
+    }, "Keep alternative take");
   };
   $("move-bin").onchange = event => {
     takes.get(selection().take).bin = event.target.value;
@@ -782,7 +785,7 @@
     const item = event.target.closest("[data-take]");
     if (item) useTake(takes.get(item.dataset.take));
   };
-  $("save-mix").onclick = () => showName("Save mix version", "", takes.get(selection()?.take)?.bin || "unsorted", saveMix);
+  $("save-mix").onclick = () => showName("Create mix version", "", takes.get(selection()?.take)?.bin || "unsorted", saveMix, "Create version");
   $("new-bin").onclick = () => binDialog();
   $("bins").onclick = event => {
     const rename = event.target.closest("[data-bin-rename]");

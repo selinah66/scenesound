@@ -13,17 +13,17 @@
   <header class="toolbar">
     <div><h1 id="workspace-title">Sound workspace</h1><p id="project-name"></p></div>
     <div class="actions">
-      <button id="save-mix" class="button">Save mix version</button>
+      <button id="save-mix" class="button">Create version</button>
       <button id="export-mix" class="button primary">Download audio / video</button>
     </div>
   </header>
   <p id="notice" class="notice" role="status">Opening workspace…</p>
-  <ol class="editor-steps" aria-label="Editing workflow"><li><b>1</b> Add layers</li><li><b>2</b> Trim &amp; fade</li><li><b>3</b> Save two mixes</li><li><b>4</b> Compare &amp; download</li></ol>
+  <ol class="editor-steps" aria-label="Editing workflow"><li><b>1</b> Add layers</li><li><b>2</b> Trim &amp; fade</li><li><b>3</b> Create two versions</li><li><b>4</b> Compare &amp; download</li></ol>
   <div class="workspace-grid">
     <aside class="library" aria-labelledby="bins-title">
       <div class="panel-heading"><h2 id="bins-title">Mood bins</h2><button id="new-bin" class="icon" aria-label="Create mood bin">＋</button></div>
       <div id="bins" class="bins" aria-label="Filter saved audio by mood"></div>
-      <div class="panel-heading library-heading"><h2>Saved takes &amp; mixes</h2><span id="asset-count"></span></div>
+      <div class="panel-heading library-heading"><h2>Takes &amp; completed versions</h2><span id="asset-count"></span></div>
       <div id="asset-list" class="assets"></div>
     </aside>
 
@@ -43,12 +43,12 @@
       <label class="sr-only" for="seek">Scene playhead</label><input id="seek" class="seek" type="range" min="0" max="1" step="0.01" value="0">
       <section class="ab-panel" aria-labelledby="ab-title">
         <h2 id="ab-title">A/B mix comparison</h2>
-        <p class="help">Save two mix versions, then switch at the same scene position. Your timeline edits stay intact.</p>
+        <p class="help">Create two mix versions, then switch at the same scene position. Your timeline edits stay intact.</p>
         <div class="ab-choices">
           <div><label for="compare-a">Version A</label><select id="compare-a"></select><button id="play-a" class="button" aria-pressed="false">Play A</button></div>
           <div><label for="compare-b">Version B</label><select id="compare-b"></select><button id="play-b" class="button" aria-pressed="false">Play B</button></div>
         </div>
-        <p id="ab-status" class="help" role="status">Save a mix version to start comparing.</p>
+        <p id="ab-status" class="help" role="status">Create a mix version to start comparing.</p>
       </section>
     </section>
 
@@ -73,7 +73,7 @@
           <input id="fade-in" type="range" min="0" max="2" step="0.01">
           <label class="slider-label" for="fade-out">Fade out <output id="fade-out-value"></output></label>
           <input id="fade-out" type="range" min="0" max="2" step="0.01">
-          <div class="actions clip-actions"><button id="preview-clip" class="button">▶ Preview clip</button><button id="save-take" class="button">Save take</button></div>
+          <div class="actions clip-actions"><button id="preview-clip" class="button">▶ Preview clip</button><button id="save-take" class="button">Keep alternative take</button></div>
         </section>
         <section id="takes-panel" class="inspector-body" role="tabpanel" aria-labelledby="tab-takes" hidden>
           <label for="move-bin">File active take in</label><select id="move-bin"></select>
@@ -107,7 +107,7 @@
     <label for="edit-name">Name</label><input id="edit-name" required maxlength="80" autocomplete="off">
     <div id="name-bin-field"><label for="name-bin">Mood bin</label><select id="name-bin"></select></div>
     <p id="name-error" class="error" role="alert"></p>
-    <div class="actions dialog-actions"><button type="button" data-close class="button">Cancel</button><button type="submit" class="button primary">Save</button></div>
+    <div class="actions dialog-actions"><button type="button" data-close class="button">Cancel</button><button id="name-submit" type="submit" class="button primary">Apply name</button></div>
   </form>
 </dialog>
 

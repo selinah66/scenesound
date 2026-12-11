@@ -52,3 +52,57 @@ def choose_version(state, version_id):
         raise ValueError("Choose an available soundtrack.")
     state["selected"] = version_id
 
+
+
+def _record_aliases(record):
+    """Stable references to a take, independent of its editable display name."""
+    values = [('saved', record.get('id')),
+              ('generation', record.get('generation_id') or record.get('provider_id')),
+              ('edit', record.get('edit_id'))]
+    return [(kind, value) for kind, value in values if isinstance(value, str) and value]
+
+
+def soundtrack_options(state, library):
+    """Combine open/saved aliases once while keeping stable picker selections.
+
+    A just-generated take may not have its Storage ID yet, while the saved
+    metadata already does. Its provider ID still identifies the same take.
+    Do not merge different generation IDs merely because their bytes match.
+    """
+    keys = state.setdefault('picker_keys', {})
+    options = {}
+    aliases = {}
+
+    def add(record, key):
+        references = _record_aliases(record)
+        candidates = dict.fromkeys(key for ref in references for key in aliases.get(ref, []))
+        def compatible(key):
+            other = options[key]
+            for field in ('generation_id', 'edit_id'):
+                if record.get(field) and other.get(field) and record[field] != other[field]:
+                    return False
+            return True
+        existing = next((key for key in candidates if compatible(key)), None)
+        if existing is not None:
+            canonical = options[existing]
+            # Owner-checked library metadata can supply a confirmed ID without
+            # replacing the current take's bytes or an in-progress name edit.
+            if record.get('id') and not canonical.get('id'):
+                canonical['id'] = record['id']
+            for ref in references:
+                if existing not in aliases.setdefault(ref, []):
+                    aliases[ref].append(existing)
+            return existing
+        if key in options:
+            key = key + ':' + str(len(options))
+        options[key] = record
+        for ref in references:
+            aliases.setdefault(ref, []).append(key)
+        return key
+
+    for identity, version in state['versions'].items():
+        key = keys.setdefault(identity, 'saved:' + version['id'] if version.get('id') else 'open:' + identity)
+        keys[identity] = add(version, key)
+    for media_id, record in library.items():
+        add(record, 'saved:' + media_id)
+    return options

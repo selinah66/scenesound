@@ -1,6 +1,6 @@
 # Shared MVP and three prototype checkpoints
 
-The repository root currently contains the integrated final product. `mvp/` is an actively imported implementation package, and `prototype3_comparison/player.py` is an actively imported player. Neither folder name establishes a separately runnable historical submission.
+The repository root currently contains the integrated final product. `mvp/` is an actively imported implementation package, and `comparison_player/player.py` is an actively imported player. Neither folder name establishes a separately runnable historical submission.
 
 Fill in immutable commit/tag/release links and their exact launch commands so a reviewer can find the shared MVP and all three working prototypes. Do not substitute a design screenshot for required code.
 

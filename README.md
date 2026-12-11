@@ -4,7 +4,7 @@
 
 TAC 459 · Applied Natural Language Processing and Generative AI · Team capstone
 
-[Open SceneSound](https://scenesound-usc-tac459.streamlit.app/) · [GitHub repository](https://github.com/selinah66/scenesound)
+[Open SceneSound](https://scenesound-usc-tac459.streamlit.app/) · [GitHub repository](https://github.com/selinah66/scenesound) · [Latest ZIP merge notes](docs/LATEST_ZIP_MERGE.md)
 
 ## About the project
 
@@ -18,34 +18,40 @@ The written description drives generation. Video uploads provide footage for pre
 
 | Page | Main actions |
 | --- | --- |
-| **Home** | Explore the features and play a prerecorded scene with sound. |
-| **1 · Describe scene** | Enter a scene, mood, audio type and duration. Optionally retrieve sound ideas, then create and edit the prompt. |
-| **2 · Generate audio** | Submit a generation, check its status, listen and download. Import existing audio or describe changes for another version. |
-| **3 · Preview & export** | Upload an MP4 or select example footage, choose audio, adjust mix settings and download a combined video. |
-| **Editor (optional)** | Trim, fade, layer and organize takes. Preview the mix and export audio or video. |
-| **Compare (optional)** | Compare up to four versions with the same footage, select a preferred version and save or download it. |
+| **Home** | Sign in or create an account, then open or create a project directly on the page. Explore the features and prerecorded example. |
+| **1 · Describe scene** | Enter a scene, mood, audio type and duration. Optionally retrieve sound ideas, then create/update a prompt to open Step 2. |
+| **2 · Review & generate** | Import existing audio at the top, or review a prompt and generate audio. After playback, optionally choose a sound direction or write a custom description to revise the prompt. |
+| **3 · Video preview & export** | Upload an MP4 or select example footage, choose audio, adjust mix settings and download a combined video. |
+| **Editor (optional)** | Trim, fade, layer and organize takes. Create a completed version, preview the mix and download audio or video. |
+| **Compare (optional)** | Compare up to four versions with the same footage, select a preferred version and download audio or video. The preference saves automatically. |
 
 ### Accounts and projects
 
-Home is public. Entering the studio opens **Sign in / Create account**, followed by project creation or selection. New accounts receive the client role. Protected operations verify the current identity and project ownership on the server; admin reporting requires a separate application-admin role.
+Home contains the **Sign in / Create account** form. After sign-in, **Open or create a project** appears directly on Home. Opening or creating a project continues to Step 1. New accounts receive the client role. Protected operations verify the current identity and project ownership on the server; admin reporting requires a separate application-admin role.
 
-Scene settings, reviewed prompts, revision metadata and mood organization persist with the project. A **Changes saved** indicator appears after successful metadata autosave. Important imported recordings and rendered editor mixes can be explicitly saved to the private project library.
+Scene settings, reviewed prompts, revision metadata and mood organization persist with the project. A **Changes saved** indicator appears after successful metadata autosave. Imported soundtracks, selected source footage and completed editor versions now save automatically to the private project library. A failed save shows a warning and a retry action; available local files remain downloadable.
 
-**Advanced project tools → Backup & restore** provides a downloadable project ZIP and backup import. Import creates a new project. Existing online projects are reopened through the project controls. Save failures expose **Retry saving**; conflicting saved revisions require an explicit, confirmed reload.
+**Project library** and **Version history** stay together in the sidebar on every studio page. The library opens stored audio/video; history opens earlier generated versions and their prompts. Opening a history item takes you to Review & generate. Save failures still expose **Retry saving**; conflicting saved revisions require an explicit, confirmed reload. Backup/import utilities remain in the codebase, but the optional Advanced backup panel is no longer shown.
+
+### Sign-in after reloading
+
+The existing short-lived login is remembered in this tab using browser session storage. Reloading the page restores it, and Firebase/server-session verification still runs before private data is read. The selected project ID is restored as a candidate and ownership is rechecked. Passwords, refresh tokens, service-account credentials and Stability API keys are not stored by the browser bridge.
+
+Signing out revokes the server session and clears the browser copy. Closing the tab, Firebase session expiry or unavailable browser storage can require sign-in again. Browser restoration is not multi-day authentication, and it does not restore an unfinished editor arrangement. The Home page provides a manual sign-in fallback if the restore component cannot load.
 
 ### Prompting and iteration
 
 Choose a preset or custom mood, an audio category and a generation duration from **5 to 20 seconds**. Optional controls support intensity, emphasis and exclusions. **Find sound ideas** retrieves text descriptions for the user to review and select.
 
-**Create prompt** builds editable instructions. Review them before continuing to Generate audio. After hearing a version, describe what should stay or change, or use a quick suggestion. The app drafts a revised prompt and retains its parent-version relationship. Another audio generation starts only after the user chooses the generation action.
+**Create prompt** and **Update prompt** open Step 2 automatically. The prompt editor lives on Step 2, immediately above the explicit generation controls. After hearing a version, the visible **Revise your soundtrack** panel offers an optional sound-direction dropdown and a **My own sound description** choice. Add any details to keep/change, then choose **Update prompt with these changes**. The app drafts a revised prompt, retains its parent-version relationship and opens it for editing on Step 2. Review the revised instructions above, then choose **Generate next version** when ready. Updating the prompt itself does not submit an audio-generation request.
 
 ### Editing, mixing and comparison
 
-The editor supports clip trimming, fades, layered tracks, volume, mute/solo, takes and mood bins. **Save version** makes a rendered mix available in the current session; **Save WAV to project** persists it privately. The export menu supports WAV, MP3 and combined MP4 output.
+The editor supports clip trimming, fades, layered tracks, volume, mute/solo, takes and mood bins. **Create version** renders a completed mix and saves it privately. No second save action is needed when storage succeeds. An unfinished timeline is temporary until a completed version is created. **Keep alternative take** retains another edit during this visit; it does not render a privately saved audio file. Naming dialogs use **Create version**, **Keep alternative take** or **Apply name** according to the action. The Download audio / video menu supports WAV, MP3 and combined MP4 output, with a prepared-file playback preview. The editor also retains A/B playback of two completed mix snapshots without changing the current timeline.
 
 On Preview & export, the soundtrack replaces the original video audio by default. Mix settings can retain original sound, adjust levels and apply an ending fade. These settings affect the rendered video; an original audio-only download retains the source recording.
 
-Comparison supports up to four versions, including existing project recordings and uploads. Its player switches soundtracks at the same scene position. Comparison previews use their own settings and do not inherit the main preview page's mix adjustments.
+Comparison lists open and saved project soundtracks in one **Soundtracks to compare** picker. There is no separate Load/Add step. Optional uploads support soundtracks made elsewhere. **Combine soundtracks with video** creates a video preview for each chosen version. The preferred soundtrack, its name changes and its selected video preview save automatically. Comparison supports up to four versions. Its player switches soundtracks at the same scene position. Comparison previews use their own settings and do not inherit the main preview page's mix adjustments.
 
 ## Local setup
 
@@ -142,11 +148,13 @@ The generation path validates the reviewed request, verifies project ownership, 
 | `studio_pages/` | Home, scene, generation, preview, editor, comparison and revision renderers. |
 | `studio_state.py` | Project-scoped scene inputs separated from temporary widget state. |
 | `mvp/` | Active local NLP, prompting, iteration, generation, quota and preview-cache modules. Its directory name is retained from the shared MVP. |
-| `firebase_backend.py`, `firebase_ui.py` | Accounts, server sessions, application roles, owned projects and account/project controls. |
-| `cloud_storage.py`, `media_ui.py`, `audio_metadata.py` | Private file persistence, metadata and explicit save/open controls. |
-| `project_state.py`, `project_tools_ui.py`, `project_backup.py` | Saved drafts/history, autosave recovery and project ZIP backup/import. |
+| `firebase_backend.py`, `firebase_ui.py` | Accounts, verified server sessions, inline Home project controls and the compact studio sidebar. |
+| `browser_session.py`, `browser_session_frontend/` | Per-tab login restoration with browser command acknowledgement; private operations still use server verification. |
+| `cloud_storage.py`, `media_ui.py`, `audio_metadata.py` | Private file persistence, metadata and saved-file opening controls. |
+| `project_state.py`, `project_tools_ui.py`, `project_backup.py` | Saved drafts/history and autosave recovery; backup/import helpers are retained outside the active UI. |
 | `generation_ui.py` | Generation, status, recovery and allowance controls. |
-| `audio_catalog.py`, `audio_playback.py`, `media_audio.py` | Available audio records, playback and bounded PCM conversion. |
+| `audio_catalog.py`, `audio_playback.py`, `audio_player_frontend/`, `media_audio.py` | Available audio records, high-contrast elapsed-time playback and bounded PCM conversion. |
+| `media_autosave.py` | Completed media autosave, deduplication and explicit retry after a failed save. |
 | `scene_preview.py`, `video_preview_ui.py` | Video inspection, mixing and combined MP4 output. |
 | `editing_workspace/` | Python editor bridge and complete frontend assets. |
 | `comparison_ui.py`, `comparison_state.py` | Comparison records, selection, naming, playback and exports. |
@@ -154,6 +162,7 @@ The generation path validates the reviewed request, verifies project ownership, 
 | `ui/`, `static/` | Branding, styling, feature assets and public demonstration media. |
 | `data/` | The sound-description CSV used by local retrieval. |
 | `examples/` | Curated prompt, generated-audio, sample-music, footage and comparison examples. |
+| `docs/CONTRIBUTING.md` | Team contribution and pull-request guidance. |
 | `screenshots/`, `docs/` | Historical UI evidence, setup, technical guides and design documentation. |
 | `test_*.py`, `tests/` | Offline unit checks, UI checks and integration tests. |
 | `tools/` | Readiness, liveness and editor-token synchronization utilities. |
@@ -171,7 +180,7 @@ python tools/sync_editor_tokens.py
 
 New audio generation can consume provider credits. Playing, downloading, revising prompt text, comparing existing tracks and assembling a video do not submit a new audio generation.
 
-The app allows one active generation per project and uses a per-user daily allowance across projects. Job IDs and attempt state are stored in Firestore so a user can sign back in and reopen the same project to check the same request. An uncertain submission is not automatically repeated.
+The app allows one active generation per project and uses a per-user daily allowance across projects. Job IDs and attempt state are stored in Firestore so a user can sign back in and reopen the same project to check the same request. An uncertain submission is not automatically repeated. A short status-check lease prevents two sessions from retrieving and saving the same job concurrently.
 
 **Forget pending request** stops app tracking. It does not cancel the provider's work or guarantee a refund. A new generation is a separate explicit request. The app's allowance records are operational counters, not a provider billing statement.
 
@@ -223,6 +232,20 @@ Run the baseline offline release tests from the repository root:
 python -m unittest -q test_firebase_backend.py test_audio_metadata.py test_audio_reliability.py test_studio_pages.py test_release_backend.py
 ```
 
+The combined Home/reviewer update adds these offline checks:
+
+```bash
+python -m unittest -q test_backup_rendering.py test_home_flow.py test_media_autosave.py test_comparison_duplicates.py test_library_sidebar.py
+node tools/check_browser_session.js
+node tools/check_audio_player.js
+```
+
+See [Page-2 revision workflow](docs/PAGE2_REVISION_WORKFLOW.md) for the top import section and visible optional refinement panel.
+
+See [sidebar and save-control cleanup](docs/LIBRARY_AND_SAVE_CLEANUP.md) for the current control placement.
+
+See [reviewer update and browser acceptance](docs/REVIEWER_UPDATE.md) for what saves automatically and the remaining browser checks.
+
 For the broader suite, install development dependencies:
 
 ```bash
@@ -240,9 +263,9 @@ The GitHub Actions workflow at `.github/workflows/gemini.yml` runs SceneSound ch
 - The small text reference collection and rule-based revision helpers can miss synonyms, exclusions and intended meaning. Users review prompts and outputs.
 - Main generation requests are limited to 5–20 seconds. Prepared playback, the editor and main video previews use up to 30 seconds.
 - A soundtrack shorter than the selected preview can leave silence at the end. Automatic looping is not implemented.
-- Unfinished multitrack arrangements remain browser/session state. Save rendered mixes privately or download them before logout, project switching or reloading.
-- Saved-file lists, history and backup sizes are bounded. Project backups contain saved media and project details, excluding live jobs, unsaved uploads and unfinished editor arrangements.
-- Authentication can expire, and service/network failures can interrupt saves or retrieval. Reauthenticate and reopen the owned project as needed.
+- Unfinished multitrack arrangements remain browser/session state. Create a completed version to save its rendered audio, or export/download before logout, project switching or reloading. Successful autosave does not restore the unfinished multitrack arrangement.
+- Project library and version history lists are bounded. Optional ZIP backup utilities remain backend-only; the active UI has no backup export/import panel.
+- Reloads retain a valid login in the same tab; authentication can still expire, and service/network failures can interrupt saves or retrieval. Reauthenticate and reopen the owned project as needed.
 - Existing screenshots document the earlier MVP. Current hosted account, permission, playback and mobile behavior require real-browser testing.
 
 ## Media attribution

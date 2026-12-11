@@ -21,7 +21,7 @@
 | Video combine, mix settings and exported sound | NOT RUN | FILL IN |
 | Editor save/export and comparison choice | NOT RUN | FILL IN |
 | Separate-account ownership and admin checks | NOT RUN | FILL IN |
-| Advanced backup export/import into new project | NOT RUN | FILL IN |
+| Advanced backup export/import into new project | REMOVED FROM UI | Backend helpers retained; not part of the normal user flow. |
 | QR and prerecorded fallback | NOT RUN | FILL IN |
 
 Use permitted test media/accounts. A no-credit test is valid for most UI scenarios; mark live generation separately. Remove secrets and other private details from attached evidence.

@@ -5,6 +5,8 @@ Project records persist here; explicit media saving is handled by media_ui.
 
 import streamlit as st
 
+from browser_session import bridge_state, queue_clear, queue_save, ready
+
 from firebase_backend import (
     BackendError,
     create_project,
@@ -37,12 +39,15 @@ def _log_out():
             "valid until it expires."
         )
     finally:
+        remembered = bridge_state(st.session_state)
         st.session_state.clear()
+        st.session_state.update(remembered)
+        queue_clear(st.session_state)
         st.session_state["account_notice"] = message
     st.rerun()
 
 
-def _activate_project(project_id):
+def _activate_project(project_id, *, target=None):
     """Start a clean workspace without carrying another project's media."""
     session = st.session_state["firebase_session"]
     # Recheck ownership on the server before changing the active project.
@@ -52,12 +57,17 @@ def _activate_project(project_id):
         from project_state import sync
         sync(st.session_state, previous_id)
     user_id = st.session_state["firebase_user_id"]
+    remembered = bridge_state(st.session_state)
     st.session_state.clear()
+    st.session_state.update(remembered)
     st.session_state.update({
         "firebase_session": session,
         "firebase_user_id": user_id,
         "active_project_id": project["id"],
     })
+    queue_save(st.session_state, session, project["id"])
+    if target is not None:
+        st.switch_page(target)
     st.rerun()
 
 
@@ -112,137 +122,173 @@ def _login_form(slot):
             )
         else:
             # A new sign-in must never inherit another account's media or widgets.
+            remembered = bridge_state(st.session_state)
             st.session_state.clear()
+            st.session_state.update(remembered)
             st.session_state["firebase_session"] = session
+            queue_save(st.session_state, session)
         slot.empty()
         st.rerun()
 
 
-def require_workspace():
-    """Stop the page unless the user and selected project are authorized.
 
-    Call before rendering upload, generation, playback, or download controls.
-    Do not cache this function or any user-specific result.
-    """
-    # Reserve/clear the same login location before slow identity verification.
-    login_slot = st.empty()
-    session = st.session_state.get("firebase_session")
+def _verified_account():
+    """Verify restored browser credentials before showing private account data."""
+    session = st.session_state.get('firebase_session')
     if not session:
-        _login_form(login_slot)
-        st.stop()
-
+        return None
     try:
         claims = require_user(session)
     except Exception:
-        st.error("Your sign-in could not be verified. Retry, or sign out and sign in again.")
-        if st.button("Retry sign-in check"):
+        st.warning('Your sign-in could not be verified. Retry the connection or sign in again.')
+        if st.button('Retry connection', key='account_retry_identity'):
             st.rerun()
-        if st.button("Sign out and clear this session"):
+        if st.button('Sign in again', key='account_reset_identity'):
             _log_out()
-        st.stop()
-
-    previous_user = st.session_state.get("firebase_user_id")
-    if previous_user != claims["uid"]:
+        return None
+    previous = st.session_state.get('firebase_user_id')
+    if previous != claims['uid']:
+        remembered = bridge_state(st.session_state)
+        # A restored project ID is only a candidate; get_project will recheck
+        # ownership. Never retain a different already-verified user's workspace.
+        candidate = st.session_state.get('active_project_id') if previous is None else None
         st.session_state.clear()
-        st.session_state.update({
-            "firebase_session": session,
-            "firebase_user_id": claims["uid"],
-        })
-        # Fresh logins already cleared all state in _login_form. Continue this
-        # run instead of making the browser perform a second login transition.
-        if previous_user is not None:
+        st.session_state.update(remembered)
+        st.session_state.update(firebase_session=session, firebase_user_id=claims['uid'])
+        if candidate:
+            st.session_state['active_project_id'] = candidate
+    return claims
+
+
+def _home_projects(session, projects, pages):
+    st.subheader('Open or create a project')
+    st.caption('Open an existing scene or start a new project to create its soundtrack.')
+    projects = sorted(projects, key=lambda row: (row.get('title', '').casefold(), row['id']))
+    lookup = {row['id']: row for row in projects}
+    active_id = st.session_state.get('active_project_id')
+    opened, created = st.columns(2)
+    with opened:
+        st.markdown('**Open a project**')
+        if projects:
+            ids = list(lookup)
+            if len(ids) == 1:
+                selected = ids[0]
+                st.write(lookup[selected].get('title', 'Untitled'))
+            else:
+                selected = st.selectbox(
+                    'Your projects', ids, index=ids.index(active_id) if active_id in ids else 0,
+                    format_func=lambda value: lookup[value].get('title', 'Untitled'),
+                    key='home_project_choice',
+                )
+            if st.button('Open project →', type='primary', key='home_open_project'):
+                try:
+                    if selected == active_id:
+                        get_project(session, selected)
+                        st.switch_page(pages['scene'])
+                    else:
+                        _activate_project(selected, target=pages['scene'])
+                except BackendError as error:
+                    st.error(str(error))
+                except Exception:
+                    st.error('This project could not be opened. Retry the same project.')
+        else:
+            st.info('Your first project starts here. Give it a name in Create a project.')
+    with created:
+        st.markdown('**Create a project**')
+        with st.form('home_create_project', clear_on_submit=True):
+            title = st.text_input('Project name', max_chars=120, placeholder='e.g. Night street scene')
+            create = st.form_submit_button('Create project →', type='primary')
+        if create:
+            try:
+                project_id = create_project(session, title)
+                _activate_project(project_id, target=pages['scene'])
+            except BackendError as error:
+                st.error(str(error))
+            except Exception:
+                st.error('The project could not be opened. Check Your projects before creating it again.')
+
+
+def show_home_workspace(pages):
+    """Account form or project picker directly on Home, never in a sidebar."""
+    if not ready(st.session_state):
+        st.info('Preparing your workspace…')
+        if st.button('Use sign-in form', key='home_manual_signin'):
+            st.session_state['_auth_bridge_bypass'] = True
+            st.session_state['_auth_bridge_ready'] = True
             st.rerun()
-
-    with st.sidebar:
-        st.header("Your Sound Studio")
-        st.text(claims.get("email", "Signed in"))
-        st.caption("Sign back in and reopen a project to resume its generation.")
-        if st.button("Log out", key="account_logout"):
-            _log_out()
-
+        return
+    if notice := st.session_state.get('_auth_bridge_notice'):
+        st.info(notice)
+    with st.container(border=True, key='home_account_panel'):
+        if not st.session_state.get('firebase_session'):
+            st.markdown('**Start here: sign in or create an account to save your work.**')
+            _login_form(st.empty())
+            return
+        claims = _verified_account()
+        if claims is None:
+            return
+        session = st.session_state['firebase_session']
         try:
             profile = get_profile(session)
             projects = list_projects(session)
         except Exception:
-            st.error("Your account or projects could not be loaded. Try again shortly.")
-            st.stop()
+            st.error('Your projects could not be loaded. Retry the connection.')
+            if st.button('Retry project list', key='home_retry_projects'):
+                st.rerun()
+            return
+        st.caption(f"Signed in as {profile.get('display_name') or claims.get('email') or 'SceneSound user'}")
+        _home_projects(session, projects, pages)
+        if profile.get('role') == 'admin' and st.button('Generation dashboard', key='home_admin_dashboard'):
+            st.session_state['show_generation_admin'] = True
+            st.switch_page(pages['scene'])
 
-        if profile.get("role") == "admin":
-            st.checkbox("Show generation dashboard", key="show_generation_admin")
-        else:
-            st.session_state.pop("show_generation_admin", None)
 
-        with st.expander("Profile"):
+def require_workspace(home_page=None):
+    """Authorize a private page; Home owns sign-in and project selection."""
+    if not st.session_state.get('firebase_session'):
+        if home_page is not None:
+            st.switch_page(home_page)
+        st.info('Sign in on Home to open or create a project.')
+        st.stop()
+    claims = _verified_account()
+    if claims is None:
+        st.stop()
+    session = st.session_state['firebase_session']
+    try:
+        profile = get_profile(session)
+    except Exception:
+        st.error('Your account could not be loaded. Retry the connection.')
+        st.stop()
+    with st.sidebar:
+        st.header('Your Sound Studio')
+        st.text(profile.get('display_name') or claims.get('email', 'Signed in'))
+        if st.button('Open / create project', key='account_projects_home') and home_page is not None:
+            st.switch_page(home_page)
+        if st.button('Log out', key='account_logout'):
+            _log_out()
+        with st.expander('Profile'):
             st.caption(f"Role: {profile.get('role', 'client')}")
             st.caption(f"Name: {profile.get('display_name') or 'Not set'}")
-
-        st.divider()
-        st.subheader("Projects")
-        st.caption(
-            "Generations and built previews are saved. Use Save to project for sample audio. "
-            "Switching projects clears other unsaved work."
-        )
-        projects.sort(key=lambda row: (row.get("title", "").casefold(), row["id"]))
-        lookup = {project["id"]: project for project in projects}
-        project_ids = list(lookup)
-        active_id = st.session_state.get("active_project_id")
-        if project_ids:
-            if len(project_ids) == 1:
-                selected_id = project_ids[0]
-                st.caption(f"Project: {lookup[selected_id].get('title', 'Untitled')}")
-            else:
-                selected_id = st.selectbox(
-                    "Choose a project", options=project_ids,
-                    index=project_ids.index(active_id) if active_id in project_ids else 0,
-                    format_func=lambda key: f"{lookup[key].get('title', 'Untitled')} · {key[:6]}",
-                    key="account_project_choice",
-                )
-            if st.button(
-                "Open project", key="account_open_project",
-                disabled=selected_id == active_id,
-            ):
-                try:
-                    _activate_project(selected_id)
-                except BackendError as error:
-                    st.error(str(error))
-                except Exception:
-                    st.error("This project could not be opened. Try again later.")
+        if profile.get('role') == 'admin':
+            st.checkbox('Show generation dashboard', key='show_generation_admin')
         else:
-            st.caption("Create your first project below.")
-
-        with st.form("account_create_project", clear_on_submit=True):
-            title = st.text_input("New project name", max_chars=120)
-            create = st.form_submit_button("Create project")
-        if create:
-            try:
-                project_id = create_project(session, title)
-                _activate_project(project_id)
-            except BackendError as error:
-                st.error(str(error))
-            except Exception:
-                st.error("The project could not be created or opened. Check your project list before retrying.")
-
-        # One owner renders backup controls for every authenticated studio run.
-        # Do not also call show_restore_tools from app.py: its widget keys would
-        # be registered twice, causing StreamlitDuplicateElementKey.
-        from project_tools_ui import show_restore_tools
-        show_restore_tools(session)
-
-    if profile.get("role") == "admin" and st.session_state.get("show_generation_admin"):
+            st.session_state.pop('show_generation_admin', None)
+    if profile.get('role') == 'admin' and st.session_state.get('show_generation_admin'):
         from admin_generation_ui import show_generation_dashboard
         show_generation_dashboard(session)
         st.stop()
-
-    active_id = st.session_state.get("active_project_id")
+    active_id = st.session_state.get('active_project_id')
     if not active_id:
-        st.info("Create or open a project in the sidebar to begin. On a phone, open the sidebar using the top-left arrow.")
+        if home_page is not None:
+            st.switch_page(home_page)
+        st.info('Open Home to choose or create a project.')
         st.stop()
     try:
-        # Never trust a title or owner ID supplied by a widget.
         return get_project(session, active_id)
     except BackendError as error:
         st.error(str(error))
-        st.stop()
     except Exception:
-        st.error("This project could not be verified. Try again later.")
-        st.stop()
+        st.error('This project could not be verified. Retry, or choose a project on Home.')
+    if home_page is not None:
+        st.page_link(home_page, label='Open or create a project on Home')
+    st.stop()

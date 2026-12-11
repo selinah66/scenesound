@@ -176,7 +176,7 @@ def save_document(session, project_id, data, expected_version, kind='state'):
         else:
             result = ref.update(record, option=db.write_option(last_update_time=expected_version), timeout=15, retry=None)
     except (AlreadyExists, FailedPrecondition, PreconditionFailed):
-        raise ProjectConflict('This project changed in another browser. Download a backup in Advanced, then reload the saved project before saving again.') from None
+        raise ProjectConflict('This project changed in another browser. Keep a copy of your local prompt and completed audio, then reload the saved project before saving again.') from None
     except Exception:
         raise BackendError('The project save could not be confirmed. Use Retry saving; no audio was generated.') from None
     return result.update_time

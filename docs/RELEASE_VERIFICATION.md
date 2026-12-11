@@ -46,3 +46,7 @@ The root test files and tests/ currently use different dependency boundaries. `p
 `.github/workflows/gemini.yml` defines PR/main checks on Python 3.11/3.12 and sets the allowance to zero. The filename is inherited; no Gemini model call is required. The reviewer did not inspect the current remote Actions run status or execute the broader pytest suite because pytest/the real service SDK stack were unavailable in the review environment.
 
 The manually dispatched live-health workflow only checks Streamlit HTTP liveness using the configured repository variable. It does not verify auth, project reads/writes, Storage access, playback or paid generation. Record those in [acceptance results](ACCEPTANCE_RESULTS.md).
+
+## Combined reviewer update
+
+See [REVIEWER_UPDATE.md](REVIEWER_UPDATE.md) for the 105-test offline result, JavaScript event checks and 43-check readiness result. The broader pytest/AppTest suite was not run in this authoring environment. Complete its browser acceptance steps on the deployed app.
