@@ -24,4 +24,4 @@ def result_actions(project, pages):
         choose_audio(st.session_state, mix, project['id'])
         st.session_state.pop('preview_selected_audio', None)
         st.switch_page(pages['preview'])
-    st.caption('The editor’s Export menu also prepares audio-only downloads or a combined MP4. Use Preview & export to choose different footage.')
+    st.caption('The editor’s Download audio / video menu also prepares audio-only downloads or a combined MP4. Use Preview & export to choose different footage.')

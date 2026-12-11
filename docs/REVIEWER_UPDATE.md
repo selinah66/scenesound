@@ -60,9 +60,13 @@ python check_merge_dependencies.py
 
 1. Apply all files, preserving local secrets. Open Home and test sign-in and project opening.
 2. Open a saved generated recording on Step 2. Before touching Play, verify the bar and timer are at 0:00. Play, pause, seek and replay; check consistent black/grey contrast on desktop and phone.
-3. Upload a small soundtrack on Step 2. Wait for Saved automatically, then reopen the project and verify it appears in Saved project files and Compare.
-4. Select source footage on Video preview & export, wait for confirmation, then reload and use Reopen saved footage.
+3. Upload a small soundtrack on Step 2. Wait for saving to finish, check that no save-failure warning appears, then reopen the project and verify it appears in Project library and Compare.
+4. Select source footage on Video preview & export, wait for saving to finish without a failure warning, then reload and use Reopen saved footage.
 5. Open Compare: check that the soundtrack list appears without a Load/Add step. Select two versions and combine them with video. Play both at the same scene position.
-6. Change a name and choose a favorite. Wait for save confirmation, then reopen the project to check the saved name and preferred version.
+6. Change a name and choose a favorite. Wait for saving to finish without an error, then reopen the project to check the saved name and preferred version.
 7. Create a completed version in Editor. Check its audio remains downloadable and appears in saved project files. Unfinished timeline editing is still temporary.
 8. If a save fails, retain/download the local result and test Retry saving file after the connection recovers. Do not generate again just to fix a storage save.
+
+## Later UI cleanup
+
+Project library and Version history now share the studio sidebar; repeated per-file autosave confirmations and the optional backup/import panel were removed. Failure warnings/retry remain. See LIBRARY_AND_SAVE_CLEANUP.md.

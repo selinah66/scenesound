@@ -133,13 +133,42 @@ def _apply_revision(project, prompt, parent_id, feedback, preferences, notice, p
     _open_prompt_editor(project, pages, notice)
 
 
+NO_DIRECTION = 'Choose a direction (optional)'
+CUSTOM_DIRECTION = 'My own sound description'
+
+
+def revision_request(direction, custom_direction='', notes=''):
+    """Compose editable feedback without dropping custom descriptive words."""
+    custom_direction = str(custom_direction or '').strip()
+    notes = str(notes or '').strip()
+    parts = []
+    if direction == CUSTOM_DIRECTION:
+        if not custom_direction:
+            raise ValueError('Add your sound description, such as warmer or more dreamlike.')
+        if len(custom_direction) > 160:
+            raise ValueError('Keep your sound description to 160 characters or fewer.')
+        parts.append('Make the soundtrack ' + custom_direction.rstrip('.') + '.')
+    elif direction in QUICK_SUGGESTIONS:
+        parts.append('Make the soundtrack ' + direction.lower().rstrip('.') + '.')
+    elif direction not in (None, NO_DIRECTION):
+        raise ValueError('Choose one of the sound directions, or My own sound description.')
+    if len(notes) > 1000:
+        raise ValueError('Keep additional changes to 1,000 characters or fewer.')
+    if notes:
+        parts.append(notes)
+    if not parts:
+        raise ValueError('Choose a sound direction or describe what you want to change.')
+    return '\n'.join(parts)
+
+
 def render(project, state, pages=None):
     versions = history(project)
     if not versions:
         return
     pid = project['id']
-    with st.expander('Revise a soundtrack', expanded=False):
-        st.caption('Describe changes and review the revised prompt. Only Generate audio creates another soundtrack.')
+    with st.container(border=True, key='revision_panel'):
+        st.subheader('Revise your soundtrack')
+        st.caption('Optional · choose a different sound or describe a change. Update the prompt, review it above, then generate another version.')
         by_id = {item['version_id']: item for item in versions}
         key = f'{pid}_revision_parent_id'
         pending = st.session_state.pop(f'{pid}_pending_revision_parent', None)
@@ -153,39 +182,45 @@ def render(project, state, pages=None):
             return text + (f" · from v{item['parent_version']}" if item.get('parent_version') else '')
         if len(by_id) == 1:
             parent_id = next(iter(by_id))
-            st.caption(f'Revising: {label(parent_id)}')
+            st.caption(f'Based on: {label(parent_id)}')
         else:
-            parent_id = st.selectbox('Base version to revise', list(reversed(by_id)), format_func=label, key=key)
+            parent_id = st.selectbox('Version to improve', list(reversed(by_id)), format_func=label, key=key)
         parent = by_id[parent_id]
         base_prompt = parent.get('prompt') or state['prompt'] or ''
         prior = dict(parent.get('preferences_snapshot') or {})
-        message_key = f'{pid}_conv_feedback'
-        cols = st.columns(3)
-        for index, suggestion in enumerate(QUICK_SUGGESTIONS):
-            if cols[index % 3].button(suggestion, key=f'{pid}_quick_{index}'):
-                st.session_state[message_key] = suggestion
-        message = st.text_input('What should stay or change?', key=message_key,
-                                 placeholder='Keep the rain, remove sirens, and make it softer')
-        if st.button('Draft revised prompt', key=f'{pid}_draft_revision'):
+        directions = [NO_DIRECTION, *QUICK_SUGGESTIONS, CUSTOM_DIRECTION]
+        direction_key = f'{pid}_revision_direction'
+        if st.session_state.get(direction_key, NO_DIRECTION) not in directions:
+            st.session_state[direction_key] = NO_DIRECTION
+        direction = st.selectbox('How should the next version sound?', directions, key=direction_key)
+        custom = ''
+        if direction == CUSTOM_DIRECTION:
+            custom = st.text_input('Your sound description', key=f'{pid}_revision_custom_direction',
+                placeholder='For example: warmer, dreamier, more spacious', max_chars=160,
+                help='Use an adjective or a short phrase. Your words are included in the revised prompt.')
+        message = st.text_area('Anything else to keep or change? (optional)', key=f'{pid}_conv_feedback',
+            placeholder='Keep the piano, remove the drums, and make the ending quieter.', max_chars=1000, height=100)
+        if st.button('Update prompt with these changes', type='primary', key=f'{pid}_draft_revision'):
             try:
-                if not message.strip():
-                    raise ValueError('Describe at least one change or something to keep.')
+                request = revision_request(direction, custom, message)
                 interpreted = interpret_conversational_feedback(
-                    message, base_prompt, prior_preferences=prior, target_duration=state['duration'])
+                    request, base_prompt, prior_preferences=prior, target_duration=state['duration'])
                 _apply_revision(project, interpreted['revised_prompt'], parent_id,
                                 interpreted['structured_feedback'], interpreted['merged_preferences'],
-                                interpreted['assistant_summary'], pages=pages)
+                                'Your prompt is updated. Review it above, then choose Generate next version.', pages=pages)
             except ValueError as error:
                 st.error(str(error))
+        st.caption('Updating the prompt does not generate audio or use generation credits.')
 
 
 
-def saved_history_controls(project):
+def saved_history_controls(project, *, pages=None):
     """Open restored versions without re-generating or downloading all files."""
     versions=history(project)
-    if not versions:
-        return
-    with st.expander('Saved version history', expanded=False):
+    with st.expander('Version history', expanded=False):
+        if not versions:
+            st.caption('Generated versions and their prompts appear here. Uploads and completed edits are available in Project library.')
+            return
         st.caption('Prompts, feedback and version details reopen with this project. Open a saved recording to play, revise or compare it.')
         by_id={row['version_id']:row for row in versions}
         key=f"{project['id']}_open_history"
@@ -201,7 +236,7 @@ def saved_history_controls(project):
         row=by_id[identity]
         if row.get('feedback'):
             st.caption('Revision request: '+row['feedback'])
-        if st.button('Open this saved version',key=f"{project['id']}_load_history_audio"):
+        if st.button('Open version',key=f"{project['id']}_load_history_audio"):
             try:
                 from cloud_storage import load_media,list_media
                 from firebase_backend import BackendError
@@ -221,6 +256,10 @@ def saved_history_controls(project):
                 st.session_state['audio_result']=result
                 st.session_state['studio_selected_audio']=result
                 row.update(data=saved['data'],id=media_id)
+                if pages is not None:
+                    st.switch_page(pages['generate'])
                 st.rerun()
             except BackendError as error:
                 st.error(str(error))
+            except Exception:
+                st.error('This version could not be opened. Your saved files are unchanged; try again shortly.')

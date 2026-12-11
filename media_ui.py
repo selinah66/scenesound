@@ -10,7 +10,7 @@ from audio_playback import play_audio
 def _saved():
     # Refresh the index explicitly after a save. Cached bytes are session-only.
     st.session_state.pop("saved_media_index", None)
-    st.success("Saved to this project. Open it below in Saved project files.")
+    st.success("Saved to this project. Open it below in Project library.")
 
 
 def save_audio_button(project, result, *, key, label="Save audio to project"):
@@ -50,14 +50,14 @@ def save_video_button(project, video_bytes, *, filename, key, prompt="", source=
 
 def show_saved_media(project):
     """Call only after require_workspace() has verified the current identity."""
-    with st.expander("Saved project files"):
-        st.caption("Open audio and video files saved automatically to this project. Saving and opening files does not generate new audio.")
+    with st.expander("Project library", expanded=False):
+        st.caption("Your project’s audio and video files. Open a file to play, edit or download it.")
         index = st.session_state.get("saved_media_index")
         if index and index.get("project_id") != project["id"]:
             st.session_state.pop("saved_media_index", None)
             st.session_state.pop("opened_saved_media", None)
             index = None
-        if st.button("Refresh saved files" if index else "Load saved files", key="load_saved_media_index"):
+        if st.button("Refresh library" if index else "Load library", key="load_saved_media_index"):
             try:
                 records = list_media(st.session_state["firebase_session"], project["id"])
             except CloudStorageError as error:
@@ -69,7 +69,7 @@ def show_saved_media(project):
                 st.session_state["saved_media_index"] = index
 
         if index is None:
-            st.caption("Choose Load saved files to check this project's library.")
+            st.caption("Choose Load library to see this project's audio and video.")
             return
         records = index["records"]
         if not records:
@@ -84,12 +84,12 @@ def show_saved_media(project):
             st.caption(f"Saved file: {lookup[selected].get('version_name') or lookup[selected]['filename']}")
         else:
             selected = st.selectbox(
-                "Choose a saved file", options=list(lookup), key="saved_media_choice",
+                "Choose a file", options=list(lookup), key="saved_media_choice",
                 format_func=lambda key: (
                     f"{lookup[key].get('version_name') or lookup[key]['filename']} · {lookup[key]['source']} · {key[:6]}"
                 ),
             )
-        if st.button("Open saved file", key="open_saved_media"):
+        if st.button("Open file", key="open_saved_media"):
             try:
                 with st.spinner("Opening your saved file…"):
                     saved = load_media(
@@ -117,7 +117,7 @@ def show_saved_media(project):
             else:
                 st.video(saved["data"])
             st.download_button(
-                "Download saved file", data=saved["data"], file_name=saved["filename"],
+                "Download file", data=saved["data"], file_name=saved["filename"],
                 mime=saved["mime"], key="download_saved_media",
             )
             if saved.get("prompt"):

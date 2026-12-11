@@ -73,7 +73,7 @@
           <input id="fade-in" type="range" min="0" max="2" step="0.01">
           <label class="slider-label" for="fade-out">Fade out <output id="fade-out-value"></output></label>
           <input id="fade-out" type="range" min="0" max="2" step="0.01">
-          <div class="actions clip-actions"><button id="preview-clip" class="button">▶ Preview clip</button><button id="save-take" class="button">Save take</button></div>
+          <div class="actions clip-actions"><button id="preview-clip" class="button">▶ Preview clip</button><button id="save-take" class="button">Keep alternative take</button></div>
         </section>
         <section id="takes-panel" class="inspector-body" role="tabpanel" aria-labelledby="tab-takes" hidden>
           <label for="move-bin">File active take in</label><select id="move-bin"></select>
@@ -107,7 +107,7 @@
     <label for="edit-name">Name</label><input id="edit-name" required maxlength="80" autocomplete="off">
     <div id="name-bin-field"><label for="name-bin">Mood bin</label><select id="name-bin"></select></div>
     <p id="name-error" class="error" role="alert"></p>
-    <div class="actions dialog-actions"><button type="button" data-close class="button">Cancel</button><button type="submit" class="button primary">Save</button></div>
+    <div class="actions dialog-actions"><button type="button" data-close class="button">Cancel</button><button id="name-submit" type="submit" class="button primary">Apply name</button></div>
   </form>
 </dialog>
 

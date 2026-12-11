@@ -206,7 +206,7 @@ class MetadataContractTests(unittest.TestCase):
         jobs = load_module("generation_metadata_offline", "mvp/generation_jobs.py", deps)
         job = {"status": "pending", "provider_id": "a" * 64, "prompt": "Night street", "duration": 10,
                "signature": ["Night street", "Calm", "Ambience", 10], "feedback": "Less rain", "parent_version_id": "previous"}
-        jobs._current = Mock(return_value=types.SimpleNamespace(to_dict=lambda: job))
+        jobs._claim_check = Mock(return_value=types.SimpleNamespace(to_dict=lambda: job))
         jobs.fetch_audio_result = Mock(return_value=b"audio")
         jobs.save_audio = Mock(return_value="saved-id")
         jobs._write = Mock()

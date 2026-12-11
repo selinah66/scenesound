@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest import TestCase, main
 from unittest.mock import Mock, patch
 
-from test_studio_pages import FakeStreamlit, app_dependencies
+from test_studio_pages import FakeStreamlit, app_dependencies, routing_modules
 
 ROOT = Path(__file__).resolve().parent
 
@@ -84,26 +84,26 @@ class BackupRenderingTests(TestCase):
         deps['firebase_ui'] = auth
         return st, deps, backups
 
-    def test_each_private_page_renders_one_backup_section_without_duplicate_keys(self):
+    def test_private_pages_do_not_mount_removed_backup_ui(self):
         for route in ('scene', 'generate', 'preview', 'edit', 'compare'):
             with self.subTest(route=route):
                 st, deps, backups = self.prepare()
                 st.route = route
-                with patch.dict(sys.modules, deps):
+                with routing_modules(deps):
                     runpy.run_path(str(ROOT / 'app.py'))
-                self.assertEqual(st.backup_panels, 1)
-                self.assertIn('restore_project_zip', st.keys)
+                self.assertEqual(st.backup_panels, 0)
+                self.assertNotIn('restore_project_zip', st.keys)
                 backups.export_project.assert_not_called()
                 backups.restore_project.assert_not_called()
 
-    def test_import_remains_available_before_creating_a_project(self):
+    def test_no_backup_import_before_creating_a_project(self):
         st, deps, backups = self.prepare(active=False)
         st.route = 'scene'
         with patch.dict(sys.modules, deps):
             with self.assertRaises(Stopped):
                 runpy.run_path(str(ROOT / 'app.py'))
-        self.assertEqual(st.backup_panels, 1)
-        self.assertIn('restore_project_zip', st.keys)
+        self.assertEqual(st.backup_panels, 0)
+        self.assertNotIn('restore_project_zip', st.keys)
         backups.restore_project.assert_not_called()
         deps['project_state'].initialize.assert_not_called()
 
@@ -116,10 +116,10 @@ class BackupRenderingTests(TestCase):
         self.assertEqual(st.backup_panels, 0)
         self.assertNotIn('restore_project_zip', st.keys)
 
-    def test_boundary_detects_the_old_double_mount_instead_of_silently_ignoring_it(self):
+    def test_legacy_backup_renderer_remains_separate_and_boundary_detects_duplicate_calls(self):
         st, deps, _ = self.prepare()
         with patch.dict(sys.modules, deps):
-            deps['firebase_ui'].require_workspace()
+            deps['project_tools_ui'].show_restore_tools(st.session_state['firebase_session'])
             with self.assertRaises(DuplicateKey):
                 deps['project_tools_ui'].show_restore_tools(st.session_state['firebase_session'])
         self.assertEqual(st.backup_panels, 2)

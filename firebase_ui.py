@@ -241,9 +241,6 @@ def show_home_workspace(pages):
         if profile.get('role') == 'admin' and st.button('Generation dashboard', key='home_admin_dashboard'):
             st.session_state['show_generation_admin'] = True
             st.switch_page(pages['scene'])
-    with st.sidebar:
-        from project_tools_ui import show_restore_tools
-        show_restore_tools(session)
 
 
 def require_workspace(home_page=None):
@@ -276,10 +273,6 @@ def require_workspace(home_page=None):
             st.checkbox('Show generation dashboard', key='show_generation_admin')
         else:
             st.session_state.pop('show_generation_admin', None)
-        # This is the only backup mount on private pages; Home has its own
-        # mutually exclusive render path. app.py never mounts it a second time.
-        from project_tools_ui import show_restore_tools
-        show_restore_tools(session)
     if profile.get('role') == 'admin' and st.session_state.get('show_generation_admin'):
         from admin_generation_ui import show_generation_dashboard
         show_generation_dashboard(session)

@@ -38,8 +38,8 @@ def show_project_tools(project):
     st.caption(error)
     if st.session_state.get('_workspace_save_conflict'):
         st.caption(
-            'Another browser saved a newer version. Download a backup of your '
-            'current draft in Advanced before reloading if you want to keep it.'
+            'Another browser saved a newer version. Copy your current prompt or '
+            'download completed audio before reloading if you want to keep your local work.'
         )
         discard = st.checkbox(
             'Discard my local draft and load the saved project',

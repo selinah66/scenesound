@@ -117,9 +117,7 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
             "Download final video", data=preview_bytes,
             file_name=filename, mime="video/mp4", key=f"download_{source}_preview",
         )
-        if st.session_state[state_key].get("cached"):
-            st.caption("Saved to this project. Matching footage and mix settings reuse this preview.")
-        else:
+        if not st.session_state[state_key].get("cached"):
             autosave_media(project, {'data': preview_bytes, 'filename': filename,
                 'mime': 'video/mp4', 'prompt': (request or {}).get('prompt', ''),
                 'source': 'sample_preview' if source == 'test' else 'generated_preview'},

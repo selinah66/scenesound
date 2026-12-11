@@ -516,8 +516,9 @@
   try { window.parent.addEventListener("scroll", positionOpenDialogs, true); } catch (_) {}
   window.addEventListener("resize", positionOpenDialogs);
 
-  function showName(title, label, bin, apply) {
+  function showName(title, label, bin, apply, actionLabel = "Apply name") {
     nameAction = apply;
+    $("name-submit").textContent = actionLabel;
     $("name-title").textContent = title;
     $("edit-name").value = label || "";
     $("name-bin-field").hidden = bin == null;
@@ -536,8 +537,8 @@
       }
       if (!id && bins.size >= 24) throw new Error("This workspace can hold up to 24 mood bins.");
       bins.set(id || uid(), name.slice(0, 48));
-      notice("Mood bin saved.");
-    });
+      notice("Mood bin updated.");
+    }, id ? "Apply name" : "Create mood bin");
   }
 
   async function persistLibrary() {
@@ -770,10 +771,10 @@
   $("save-take").onclick = () => {
     const track = selection();
     const active = takes.get(track.take);
-    showName("Save edited take", track.name + " edit", active.bin, (name, bin) => {
+    showName("Keep alternative take", track.name + " edit", active.bin, (name, bin) => {
       storeTake(track, track.clip, name, bin);
-      notice("Saved edited take. The source take is still in the library.");
-    });
+      notice("Alternative take kept for this visit. Create a version to save the completed audio.");
+    }, "Keep alternative take");
   };
   $("move-bin").onchange = event => {
     takes.get(selection().take).bin = event.target.value;
@@ -784,7 +785,7 @@
     const item = event.target.closest("[data-take]");
     if (item) useTake(takes.get(item.dataset.take));
   };
-  $("save-mix").onclick = () => showName("Create mix version", "", takes.get(selection()?.take)?.bin || "unsorted", saveMix);
+  $("save-mix").onclick = () => showName("Create mix version", "", takes.get(selection()?.take)?.bin || "unsorted", saveMix, "Create version");
   $("new-bin").onclick = () => binDialog();
   $("bins").onclick = event => {
     const rename = event.target.closest("[data-bin-rename]");

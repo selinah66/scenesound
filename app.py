@@ -10,7 +10,7 @@ from firebase_backend import BackendError
 from project_state import initialize, sync
 from project_tools_ui import show_project_tools
 from media_ui import show_saved_media
-from studio_pages import home, scene, generate, preview, edit, compare
+from studio_pages import home, scene, generate, preview, edit, compare, revisions
 from studio_state import inputs
 from ui.components import intro, closing, load_styles
 from video_preview_ui import inspect_uploaded_video
@@ -75,6 +75,7 @@ else:
     with st.sidebar:
         save_status = st.empty()
         show_saved_media(project)
+        version_history_slot = st.empty()
     if result := st.session_state.get('audio_result'):
         remember_completed(project, result)
     st.html('<style>.st-key-studio_editor_mount{' + ('display:block' if editing else 'display:none') + '}</style>')
@@ -101,7 +102,7 @@ else:
                 st.session_state['_workspace_save_conflict'] = bool(getattr(error, 'is_conflict', False))
                 st.session_state.pop('_workspace_saved_project', None)
             except Exception:
-                st.session_state['_workspace_save_error'] = 'Project autosave could not be confirmed. Retry saving, or download a backup in Advanced before leaving.'
+                st.session_state['_workspace_save_error'] = 'Project autosave could not be confirmed. Retry saving before leaving; keep a copy of your current prompt and completed audio.'
                 st.session_state['_workspace_save_conflict'] = False
                 st.session_state.pop('_workspace_saved_project', None)
             else:
@@ -110,6 +111,8 @@ else:
                 st.session_state['_workspace_saved_project'] = project['id']
     # Populate the reserved sidebar slot after saving, never before the attempt.
     with st.sidebar:
+        with version_history_slot.container():
+            revisions.saved_history_controls(project, pages=pages)
         with save_status.container():
             show_project_tools(project)
 

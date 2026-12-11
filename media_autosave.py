@@ -53,7 +53,8 @@ def autosave_media(project, record, *, key, kind='audio'):
     """UI adapter: saves automatically; a retry button appears only after failure."""
     import streamlit as st
     try:
-        media_id = ensure_saved(st.session_state, project['id'], record, kind=kind)
+        with st.spinner('Saving to your project…'):
+            media_id = ensure_saved(st.session_state, project['id'], record, kind=kind)
     except Exception:
         st.warning('Automatic save could not be confirmed. Your file is available in this visit; download a copy before leaving.')
         if st.button('Retry saving file', key=key):
@@ -64,5 +65,4 @@ def autosave_media(project, record, *, key, kind='audio'):
             else:
                 st.rerun()
         return None
-    st.caption('Saved automatically to this project.')
     return media_id

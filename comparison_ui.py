@@ -133,6 +133,7 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                 default=visible[:4] if key not in st.session_state else None,
                 format_func=label, max_selections=4, key=key)
         chosen = []
+        seen_versions = set()
         for option in selected:
             record = options[option]
             if not record.get('data'):
@@ -141,7 +142,12 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                 except Exception:
                     st.warning('A selected soundtrack could not be opened. Choose another file or refresh the list to retry.')
                     continue
-            chosen.append(remember_version(state, record))
+            identity = remember_version(state, record)
+            # Two selected library/open references may resolve to one recording.
+            # Render it once; duplicate cards would reuse the same widget keys.
+            if identity not in seen_versions:
+                seen_versions.add(identity)
+                chosen.append(identity)
         if not chosen:
             st.info('Choose soundtracks above to listen and compare.')
             return
@@ -231,8 +237,6 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                     st.warning('Your selection is available in this visit, but its automatic save could not be confirmed. Use Retry saving selection to try again.')
                     if not failed:
                         st.button('Retry saving selection', key='comparison_retry_choice')
-            if state.get('saved_choice_signature') == choice_signature:
-                st.caption('Your preferred soundtrack is saved automatically.')
             letter = next(letter for letter, i in labels.items() if i == favorite)
             if letter in previews:
                 st.download_button("Download selected video preview", previews[letter],

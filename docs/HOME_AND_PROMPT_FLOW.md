@@ -4,7 +4,7 @@
 
 - Home shows Sign in/Create account directly on the page. The public feature overview and prerecorded example remain available.
 - Once verified, the same page shows Open a project and Create a project. Either action opens Step 1.
-- Private studio pages have a compact account sidebar with Open / create project, which returns to Home. The account/sidebar continues to own the single backup panel.
+- Private studio pages have a compact account sidebar with Open / create project, which returns to Home. Project library and Version history share the studio sidebar. The later LIBRARY_AND_SAVE_CLEANUP.md update removes the optional backup panel from the UI.
 - Create prompt or Update prompt on Step 1 immediately opens Step 2. The prompt editor and its old continuation button were removed from Step 1.
 - Step 2 always exposes the editable prompt above the existing explicit generation controls. Editing a completed recording's prompt or drafting a revision also opens Step 2.
 - Creating/reviewing/editing a prompt does not start an audio generation.
