@@ -2,6 +2,7 @@
 import streamlit as st
 from audio_catalog import audio_records, audio_name, choose_audio
 from audio_playback import play_audio
+from media_autosave import autosave_media
 from studio_state import inputs, set_video, clear_video
 from video_preview_ui import inspect_uploaded_video, show_video_preview
 from firebase_backend import BackendError
@@ -9,7 +10,7 @@ from firebase_backend import BackendError
 
 def render(project, root, pages):
     state = inputs(st.session_state, project['id'])
-    st.header('3. Preview & export')
+    st.header('3. Video preview & export')
     st.caption('Choose a soundtrack and a video. Combine them into one playable MP4, then download your finished preview.')
     video_col, audio_col = st.columns([1.1, 1])
     with video_col:
@@ -48,15 +49,12 @@ def render(project, root, pages):
             st.caption(f"Selected: {state['video_name']}")
             st.video(state['video'])
             st.caption('Footage only. The soundtrack is added when you combine below.')
-            if not state.get('video_media_id') and st.button('Save source video to project'):
-                try:
-                    from cloud_storage import save_video
-                    state['video_media_id'] = save_video(st.session_state['firebase_session'], project['id'],
-                                                        state['video'], filename=state['video_name'], source='uploaded')
-                    st.session_state.pop('saved_media_index', None)
-                    st.success('Source footage saved privately. You can reopen it with this project.')
-                except BackendError as error:
-                    st.error(str(error))
+            if not state.get('video_media_id'):
+                record = {'data': state['video'], 'filename': state['video_name'],
+                          'mime': 'video/mp4', 'source': 'uploaded'}
+                media_id = autosave_media(project, record, key='retry_source_video_save', kind='video')
+                if media_id:
+                    state['video_media_id'] = media_id
             if st.button('Remove video'):
                 clear_video(st.session_state, project['id'])
                 st.rerun()

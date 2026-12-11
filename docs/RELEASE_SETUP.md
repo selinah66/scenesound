@@ -22,7 +22,7 @@ python check_merge_dependencies.py
 python -m streamlit run app.py
 ```
 
-Home is public. The studio exposes Sign in/Create account, then project creation/opening. The Stable Audio key is required for provider generation/status operations. It is not required for local text preparation or existing-audio playback. Current code does not require a Gemini key.
+Home displays Sign in/Create account and, after verified sign-in, inline project creation/opening. Private studio routes return to Home when no session/project is selected. The Stable Audio key is required for provider generation/status operations. It is not required for local text preparation or existing-audio playback. Current code does not require a Gemini key.
 
 ## Streamlit Community Cloud
 

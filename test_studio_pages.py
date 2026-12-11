@@ -1,4 +1,5 @@
 """Offline routing/state/editor-boundary checks; no Streamlit SDK or API calls."""
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace, ModuleType
 from unittest import TestCase, main
@@ -11,6 +12,7 @@ import sys
 import wave
 
 from studio_state import inputs, change_field, set_prompt, set_video, clear_video, signature
+import browser_session
 
 ROOT = Path(__file__).resolve().parent
 
@@ -77,6 +79,7 @@ class FakeStreamlit(ModuleType):
         self.containers = []
         self.clicks = set()
         self.html_values = []
+        self.switched_pages = []
     def __enter__(self): return self
     def __exit__(self, *args): return False
     def __getattr__(self, name): return lambda *a, **k: None
@@ -106,6 +109,7 @@ class FakeStreamlit(ModuleType):
         if label in self.clicks:
             self.clicks.remove(label); return True
         return False
+    def switch_page(self, page): self.switched_pages.append(page)
     def page_link(self, page, **kwargs):
         if page not in self.pages: raise AssertionError('unregistered page')
 
@@ -115,7 +119,8 @@ def app_dependencies(st):
         'streamlit': st,
         'comparison_ui': SimpleNamespace(remember_completed=Mock(), show_comparison=Mock()),
         'editing_workspace': SimpleNamespace(show_sound_workspace=Mock()),
-        'firebase_ui': SimpleNamespace(require_workspace=Mock(return_value={'id': 'project', 'title': 'Demo'}), _log_out=Mock()),
+        'firebase_ui': SimpleNamespace(require_workspace=Mock(return_value={'id': 'project', 'title': 'Demo'}), _log_out=Mock(), show_home_workspace=Mock()),
+        'browser_session': SimpleNamespace(sync_browser_session=Mock(side_effect=lambda state: (state.update(_auth_bridge_ready=True) or True)), bridge_state=browser_session.bridge_state, queue_save=browser_session.queue_save, queue_clear=browser_session.queue_clear, ready=browser_session.ready),
         'firebase_backend': SimpleNamespace(BackendError=RuntimeError),
         'project_state': SimpleNamespace(initialize=Mock(), sync=Mock()),
         'project_tools_ui': SimpleNamespace(show_project_tools=Mock(), show_restore_tools=Mock()),
@@ -125,6 +130,17 @@ def app_dependencies(st):
         'mvp.mood': SimpleNamespace(suggest_mood_from_scene=Mock(return_value={'preset':'Calm','direction':'Quiet scene'})),
         'video_preview_ui': SimpleNamespace(inspect_uploaded_video=Mock(return_value=None), show_video_preview=Mock()),
     }
+
+
+@contextmanager
+def routing_modules(dependencies):
+    # Each renderer imports the current fake Streamlit at module load time.
+    # Unittest discovery may already have imported the package before this test.
+    with patch.dict(sys.modules, dependencies):
+        for name in tuple(sys.modules):
+            if name == 'studio_pages' or name.startswith('studio_pages.'):
+                del sys.modules[name]
+        yield
 
 
 class RoutingTests(TestCase):
@@ -137,14 +153,14 @@ class RoutingTests(TestCase):
         st = FakeStreamlit()
         st.session_state = GuardedState({**st.session_state, 'comparison_demo': False,
                                         'comparison_uploads': [], 'comparison_length_clip': 10})
-        with patch.dict(sys.modules, app_dependencies(st)):
+        with routing_modules(app_dependencies(st)):
             runpy.run_path(str(ROOT / 'app.py'))
         self.assertEqual(st.session_state['comparison_length_clip'], 10)
 
     def test_main_flow_and_optional_pages_only_run_their_active_content(self):
         st = FakeStreamlit()
         deps = app_dependencies(st)
-        with patch.dict(sys.modules, deps):
+        with routing_modules(deps):
             for route in ('home', 'scene', 'generate', 'preview', 'edit', 'compare'):
                 st.route = route
                 runpy.run_path(str(ROOT / 'app.py'))
@@ -166,7 +182,7 @@ class RoutingTests(TestCase):
         set_video(st.session_state, 'project', b'footage', 'my-scene.mp4')
         set_prompt(st.session_state, 'project', 'Reviewed piano prompt')
         deps = app_dependencies(st)
-        with patch.dict(sys.modules, deps):
+        with routing_modules(deps):
             for route in ('generate', 'edit', 'compare', 'scene'):
                 st.route = route
                 runpy.run_path(str(ROOT / 'app.py'))
@@ -175,10 +191,10 @@ class RoutingTests(TestCase):
         self.assertEqual(deps['editing_workspace'].show_sound_workspace.call_args.kwargs['video_name'], 'my-scene.mp4')
         self.assertEqual(model['prompt'], 'Reviewed piano prompt')
 
-    def test_scene_form_applies_settings_and_scrolls_only_on_submit(self):
+    def test_scene_form_applies_settings_and_opens_step_two_only_on_submit(self):
         st = FakeStreamlit()
         deps = app_dependencies(st)
-        with patch.dict(sys.modules, deps):
+        with routing_modules(deps):
             runpy.run_path(str(ROOT / 'app.py'))
             st.session_state['project_brief_scene'] = 'Forest in morning mist'
             st.session_state['project_brief_duration'] = 20
@@ -187,7 +203,8 @@ class RoutingTests(TestCase):
             st.clicks.add('Create prompt')
             runpy.run_path(str(ROOT / 'app.py'))
             self.assertEqual(inputs(st.session_state, 'project')['duration'], 20)
-            self.assertTrue(any('scrollIntoView' in h for h in st.html_values))
+            self.assertEqual(st.switched_pages[-1].url_path, 'generate')
+            self.assertNotIn('project_studio_prompt_editor', st.callbacks)
             st.route = 'generate'
             runpy.run_path(str(ROOT / 'app.py'))
         self.assertEqual(signature(inputs(st.session_state, 'project'))[0], 'Forest in morning mist')
@@ -196,7 +213,7 @@ class RoutingTests(TestCase):
         st = FakeStreamlit()
         deps = app_dependencies(st)
         deps['firebase_ui'].require_workspace.side_effect = PermissionError('signed out')
-        with patch.dict(sys.modules, deps), self.assertRaises(PermissionError):
+        with routing_modules(deps), self.assertRaises(PermissionError):
             runpy.run_path(str(ROOT / 'app.py'))
         deps['editing_workspace'].show_sound_workspace.assert_not_called()
         deps['generation_ui'].generation_controls.assert_not_called()

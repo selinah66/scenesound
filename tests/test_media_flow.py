@@ -17,7 +17,7 @@ import requests
 import streamlit as st
 
 import firebase_backend as backend
-from cloud_storage import load_media
+from cloud_storage import list_media, load_media, save_audio
 from mvp import generation_jobs as jobs
 from mvp.generation_usage import admin_report, user_allowance
 from mvp.preview_cache import build_project_preview
@@ -88,7 +88,7 @@ class MediaFlowTests(TestCase):
             get.return_value.status_code = 200
             get.return_value.headers = {"Content-Type": "audio/mpeg"}
             get.return_value.content = audio
-            jobs.check(owner, project, state.update_time, "fake")
+            jobs.check(owner, project, jobs.read_job(owner, project).update_time, "fake")
             saved = jobs.read_job(owner, project).to_dict()
             restored = load_media(owner, project, saved["media_id"])
             self.assertEqual(restored["data"], audio)
@@ -131,6 +131,47 @@ class MediaFlowTests(TestCase):
         backend.sign_out(self.other)
         with self.assertRaises(backend.BackendError):
             admin_report(self.other)
+
+    def test_two_sessions_checking_during_save_link_the_same_private_mp3(self):
+        audio = (ROOT / "examples/scenesound_generated.mp3").read_bytes()
+        saved, resume = Event(), Event()
+
+        def pause_after_save(*args, **kwargs):
+            media_id = save_audio(*args, **kwargs)
+            saved.set()
+            self.assertTrue(resume.wait(10))
+            return media_id
+
+        project, owner = self.project, self.owner
+        with patch.object(jobs, "start_audio_generation", return_value="b" * 64) as post, \
+                patch.object(jobs, "fetch_audio_result", return_value=audio) as fetch, \
+                patch.object(jobs, "save_audio", side_effect=pause_after_save) as save:
+            jobs.submit(owner, project, None, "Night rain", 10, ["Rain", "Calm", "Ambience", 10], "fake")
+            before = jobs.read_job(owner, project)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                first = pool.submit(jobs.check, owner, project, before.update_time, "fake")
+                try:
+                    self.assertTrue(saved.wait(10))
+                    checking = jobs.read_job(owner, project)
+                    for view in (before, checking):
+                        with self.assertRaises(jobs.JobChanged):
+                            jobs.check(owner, project, view.update_time, "fake")
+                    with self.assertRaises(jobs.JobChanged):
+                        jobs.forget(owner, project, checking.update_time)
+                finally:
+                    resume.set()
+                self.assertEqual(first.result(timeout=10), audio)
+
+            job = jobs.read_job(owner, project).to_dict()
+            self.assertEqual(job["status"], "ready")
+            attempt = jobs.get_attempt(owner, project, job["attempt_id"])
+            self.assertEqual((attempt["status"], attempt["media_id"]), ("ready", job["media_id"]))
+            self.assertEqual([row["id"] for row in list_media(owner, project)], [job["media_id"]])
+            self.assertEqual(load_media(owner, project, job["media_id"])["data"], audio)
+            self.assertEqual(user_allowance(owner)["used"], 1)
+            post.assert_called_once()
+            fetch.assert_called_once_with("b" * 64, "fake")
+            save.assert_called_once()
 
     def test_parallel_preview_actions_share_one_render_and_failures_can_be_retried(self):
         source = (ROOT / "examples/preview-demo.mp4").read_bytes()

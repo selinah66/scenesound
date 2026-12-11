@@ -202,11 +202,22 @@ def _handle_edit(event, project, picture, video, *, cloud):
         "prompt": str(event.get("prompt") or "")[:10000],
     }
     if action in ("compare", "stash"):
+        if cloud:
+            try:
+                from media_autosave import ensure_saved
+                ensure_saved(st.session_state, project['id'], result)
+            except Exception:
+                # Keep the render even if private storage is temporarily down.
+                if action == 'compare':
+                    remember_completed(project, result)
+                _remember_edit(project, result)
+                return {'message': f'"{name}" is ready locally, but automatic saving could not be confirmed. Retry saving below or download a copy.'}
         if action == "compare":
             remember_completed(project, result)
         _remember_edit(project, result)
+        suffix = ' Saved automatically to this project.' if cloud else ' Available for this demo visit.'
         return {"message": (f'Added "{name}" to comparison.' if action == "compare" else
-                            f'"{name}" is ready to preview or download. Save WAV to project to keep it after signing out.') }
+                            f'"{name}" is ready to preview or download.') + suffix, 'saved': cloud}
     if not cloud:
         raise WorkspaceError("Project storage is available when you sign in.")
     result["id"] = save_audio(
@@ -217,7 +228,7 @@ def _handle_edit(event, project, picture, video, *, cloud):
     remember_completed(project, result)
     _remember_edit(project, result)
     st.session_state.pop("saved_media_index", None)
-    return {"message": f'Saved "{name}" as a WAV in Saved project files.'}
+    return {"message": f'Saved "{name}" as a WAV in Saved project files.', 'saved': True}
 
 
 def _remember_edit(project, result):

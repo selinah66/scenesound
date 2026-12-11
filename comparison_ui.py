@@ -8,9 +8,9 @@ import streamlit as st
 from audio_playback import play_audio
 from cloud_storage import list_media, load_media, save_audio, update_audio_metadata
 from audio_metadata import version_metadata
-from comparison_state import workspace, remember_version, preview_identity, choose_version
+from comparison_state import workspace, remember_version, preview_identity, choose_version, soundtrack_options
 from firebase_backend import get_project, _clients
-from media_ui import save_video_button
+from media_autosave import autosave_media
 from comparison_player.player import render_player
 from scene_preview import PreviewError, create_preview, probe_video_metadata
 
@@ -49,7 +49,7 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
     state = workspace(st.session_state, project["id"])
     with st.container(key="comparison_panel"):
         st.html('<h2 id="compare">Compare &amp; export</h2>')
-        st.caption("Keep iterations together. Compare up to four soundtracks against the same scene, then save your choice.")
+        st.caption("Choose two to four soundtracks, hear them with the same video, and pick the one that fits. Your selection saves automatically.")
         for key in ("audio_result",):
             if st.session_state.get(key):
                 remember_version(state, st.session_state[key])
@@ -61,48 +61,37 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
         if opened and opened.get("project_id") == project["id"] and opened.get("kind") == "audio":
             remember_version(state, opened)
 
-        with st.expander("Add versions · saved project files or uploads"):
-            if st.button("Load project soundtracks", key="comparison_load_library"):
-                try:
-                    records = list_media(st.session_state["firebase_session"], project["id"], kind="audio")
-                    state["library"] = {record["id"]: record for record in records}
-                except Exception:
-                    st.error("Your project soundtracks could not be loaded. Try again.")
-            library = state.get("library", {})
-            if library:
-                valid = set(library)
-                key = "comparison_library_selection"
-                if key in st.session_state:
-                    st.session_state[key] = [v for v in st.session_state[key] if v in valid]
-                if len(library) == 1:
-                    saved_ids = list(library)
-                    st.caption(f"Available: {library[saved_ids[0]].get('version_name') or library[saved_ids[0]]['filename']}")
-                else:
-                    saved_ids = st.multiselect("Saved audio to compare", list(library),
-                        format_func=lambda i: f"{library[i].get('version_name') or library[i]['filename']} · {library[i].get('mood') or 'Unspecified'} · {i[:6]}", key=key, max_selections=4)
-                if st.button("Add saved versions", disabled=not saved_ids):
-                    # Each load rechecks project ownership in the shared backend.
-                    for media_id in saved_ids:
-                        try:
-                            with st.spinner("Opening saved soundtrack…"):
-                                saved = load_media(st.session_state["firebase_session"], project["id"], media_id)
-                            if media_id == project.get("preferred_media_id"):
-                                saved["name"] = project.get("preferred_version_name") or saved["filename"]
-                            remember_version(state, saved)
-                        except Exception:
-                            st.error("A saved soundtrack could not be opened. Try again.")
-            elif "library" in state:
-                st.info("No saved audio in this project yet. Generate, upload, or try the demo below.")
-            uploads = st.file_uploader("Add audio versions", type=["mp3", "wav", "m4a", "ogg", "flac"],
-                                       accept_multiple_files=True, key="comparison_uploads")
-            mime = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4",
-                    ".ogg": "audio/ogg", ".flac": "audio/flac"}
-            for upload in uploads:
+        # The project's metadata loads automatically. Only selected files are
+        # downloaded, and each backend call still checks project ownership.
+        index = st.session_state.get('_comparison_library_index')
+        if st.session_state.get('firebase_session') and (not index or index['project_id'] != project['id']):
+            try:
+                records = list_media(st.session_state['firebase_session'], project['id'], kind='audio', limit=100)
+                index = {'project_id': project['id'], 'records': records}
+                st.session_state['_comparison_library_index'] = index
+            except Exception:
+                st.warning('Saved soundtracks could not be loaded. Audio already open in this visit is still available.')
+                if st.button('Retry loading soundtracks', key='comparison_load_library'):
+                    st.rerun()
+        library = {record['id']: record for record in (index or {}).get('records', [])}
+        if st.session_state.get('firebase_session') and st.button('Refresh soundtrack list', key='comparison_refresh'):
+            st.session_state.pop('_comparison_library_index', None)
+            st.rerun()
+        with st.expander('Upload other soundtracks (optional)'):
+            st.caption('Already made music elsewhere? Add those files here. Generated versions in this project are available automatically.')
+            uploads = st.file_uploader('Upload soundtracks to compare', type=['mp3', 'wav', 'm4a', 'ogg', 'flac'],
+                                       accept_multiple_files=True, key='comparison_uploads')
+            mime = {'.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
+                    '.ogg': 'audio/ogg', '.flac': 'audio/flac'}
+            for upload in uploads or []:
                 if upload.size > 25 * 1024 * 1024:
-                    st.warning(f"{upload.name}: use audio no larger than 25 MB.")
+                    st.warning(f'{upload.name}: use audio no larger than 25 MB.')
                 elif upload.size:
-                    remember_version(state, {"data": upload.getvalue(), "filename": upload.name,
-                        "mime": mime[Path(upload.name).suffix.lower()], "source": "uploaded"})
+                    record = {'data': upload.getvalue(), 'filename': upload.name,
+                        'mime': mime[Path(upload.name).suffix.lower()], 'source': 'uploaded'}
+                    if st.session_state.get('firebase_session'):
+                        autosave_media(project, record, key='retry_comparison_upload_' + sha256(record['data']).hexdigest()[:16])
+                    remember_version(state, record)
 
         if allow_demo and st.button("Try comparison demo · no credits", key="comparison_demo"):
             try:
@@ -117,33 +106,44 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
         if allow_demo:
             st.caption("The demo uses prerecorded audio and adds to your tray without replacing your work.")
 
-        versions = state["versions"]
-        if not versions:
-            st.info("Generate a soundtrack, load saved audio, or try the demo to start comparing.")
+        versions = state['versions']
+        # One picker includes open takes and saved files, without a separate
+        # Load/Add step. A saved ID avoids listing the same take twice.
+        options = soundtrack_options(state, library)
+        if not options:
+            st.info('Generate two soundtrack versions, or upload your own audio above, to compare them.')
             return
-        moods = sorted({v["mood"] for v in versions.values()})
+        moods = sorted({v.get('mood') or 'Unspecified' for v in options.values()})
+        mood = 'All moods'
         if len(moods) > 1:
-            if st.session_state.get("comparison_mood_filter", "All moods") not in ["All moods"] + moods:
-                st.session_state["comparison_mood_filter"] = "All moods"
-            mood = st.selectbox("Browse by mood", ["All moods"] + moods, key="comparison_mood_filter")
-        else:
-            # Do not apply a stale filter while the only available mood changes.
-            mood = "All moods"
-            st.session_state.pop("comparison_mood_filter", None)
-        visible = [i for i, v in versions.items() if mood == "All moods" or v["mood"] == mood]
-        st.caption(f"{len(versions)} version(s) in this session. Save your choice to keep its name and details with the project.")
-        key = "comparison_tray"
+            if st.session_state.get('comparison_mood_filter', 'All moods') not in ['All moods'] + moods:
+                st.session_state.pop('comparison_mood_filter', None)
+            mood = st.selectbox('Filter by mood', ['All moods'] + moods, key='comparison_mood_filter')
+        visible = [i for i, v in options.items() if mood == 'All moods' or (v.get('mood') or 'Unspecified') == mood]
+        key = 'comparison_tray'
         if key in st.session_state:
             st.session_state[key] = [i for i in st.session_state[key] if i in visible]
+        label = lambda i: (options[i].get('name') or options[i].get('version_name') or options[i]['filename']) + ' · ' + (options[i].get('mood') or 'Unspecified')
         if len(visible) == 1:
-            chosen = visible[:]
-            st.session_state[key] = chosen
+            selected = visible[:]
+            st.caption('Available soundtrack: ' + label(selected[0]))
+            st.info('Create another version on Review & generate, or upload another soundtrack above, to compare two options.')
         else:
-            chosen = st.multiselect("Versions on screen (up to four)", visible,
+            selected = st.multiselect('Soundtracks to compare (choose 2–4)', visible,
                 default=visible[:4] if key not in st.session_state else None,
-                format_func=lambda i: f"{versions[i]['name']} · {i[:6]}", max_selections=4, key=key)
+                format_func=label, max_selections=4, key=key)
+        chosen = []
+        for option in selected:
+            record = options[option]
+            if not record.get('data'):
+                try:
+                    record = load_media(st.session_state['firebase_session'], project['id'], record['id'])
+                except Exception:
+                    st.warning('A selected soundtrack could not be opened. Choose another file or refresh the list to retry.')
+                    continue
+            chosen.append(remember_version(state, record))
         if not chosen:
-            st.info("Select at least one version to inspect and export it.")
+            st.info('Choose soundtracks above to listen and compare.')
             return
         labels = {letter: i for letter, i in zip("ABCD", chosen)}
         with st.container(key="comparison_cards"):
@@ -161,7 +161,9 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                                 st.caption(f"Revised from: {version['parent_version_id']}")
                             if version.get("feedback"):
                                 st.write("Revision request:", version["feedback"])
-                            st.caption("To keep a name change, select this version below and choose Save choice to project.")
+                            if st.session_state.get('firebase_session'):
+                                version['version_name'] = version['name']
+                                autosave_media(project, version, key=f'retry_comparison_name_{i}')
 
         clip = video_bytes or (state.get("demo_video") if allow_demo else None)
         previews = {}
@@ -177,11 +179,11 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                 maximum = min(30, math.floor(state["clip_info"]["duration"]))
                 if maximum < 1:
                     raise PreviewError("Choose a clip at least one second long.")
-                length = st.slider("Comparison preview length (seconds)", 1, maximum, min(10, maximum),
+                length = st.slider("Video comparison length (seconds)", 1, maximum, min(10, maximum),
                                    key=f"comparison_length_{clip_id[:12]}") if maximum > 1 else 1
                 st.caption("Uses your uploaded clip" if video_bytes else "Uses the example clip")
-                st.caption("Both versions use the same duration and full soundtrack volume. Original clip audio is replaced. Shorter soundtracks end in silence.")
-                if st.button("Build comparison previews", type="primary"):
+                st.caption("Each selected soundtrack is combined with the same video segment. The soundtrack replaces the video’s original sound; shorter tracks end in silence.")
+                if st.button("Combine soundtracks with video", type="primary"):
                     # Only the explicit build action performs media work. Changing
                     # selection, playback, or downloads never starts generation.
                     for i in chosen:
@@ -196,7 +198,7 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                 if previews:
                     render_player(previews, {letter: versions[i]["name"] for letter, i in labels.items()})
                 if len(previews) < len(chosen):
-                    st.info("Build previews for the selected versions to compare them against the same moment in your scene.")
+                    st.info("Choose Combine soundtracks with video to create a video preview for each selected soundtrack. No new audio is generated.")
             except PreviewError as error:
                 st.error(str(error))
         else:
@@ -204,6 +206,8 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
 
         favorite = st.radio("Which soundtrack fits best?", [None] + chosen,
             format_func=lambda i: "Not decided yet" if i is None else versions[i]["name"],
+            index=next((n for n, i in enumerate([None] + chosen)
+                        if i and versions[i].get('id') == project.get('preferred_media_id')), 0),
             key="comparison_favorite_" + "_".join(i[:8] for i in chosen))
         if favorite:
             choose_version(state, favorite)
@@ -211,20 +215,29 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
             st.success(f"Selected: {winner['name']}")
             st.download_button("Download selected soundtrack", winner["data"],
                 file_name=winner["filename"], mime=winner["mime"], key="comparison_download")
-            if st.button("Save choice to project", key="comparison_save_choice"):
-                try:
-                    media_id = save_choice(st.session_state["firebase_session"], project["id"], winner)
-                    state["saved_choice"] = media_id
-                    st.session_state.pop("saved_media_index", None)
-                    st.success("Soundtrack and project choice saved.")
-                except Exception:
-                    st.error("Your choice could not be confirmed. Retry the same choice; the audio save is safe to repeat.")
+            choice_signature = (favorite, winner['name'])
+            if st.session_state.get('firebase_session') and state.get('saved_choice_signature') != choice_signature:
+                failed = state.get('failed_choice_signature') == choice_signature
+                retry = st.button('Retry saving selection', key='comparison_retry_choice') if failed else False
+                if not failed or retry:
+                    try:
+                        state['saved_choice'] = save_choice(st.session_state['firebase_session'], project['id'], winner)
+                        state['saved_choice_signature'] = choice_signature
+                        state.pop('failed_choice_signature', None)
+                        st.session_state.pop('saved_media_index', None)
+                    except Exception:
+                        state['failed_choice_signature'] = choice_signature
+                if state.get('failed_choice_signature') == choice_signature:
+                    st.warning('Your selection is available in this visit, but its automatic save could not be confirmed. Use Retry saving selection to try again.')
+                    if not failed:
+                        st.button('Retry saving selection', key='comparison_retry_choice')
+            if state.get('saved_choice_signature') == choice_signature:
+                st.caption('Your preferred soundtrack is saved automatically.')
             letter = next(letter for letter, i in labels.items() if i == favorite)
             if letter in previews:
                 st.download_button("Download selected video preview", previews[letter],
                     file_name="scenesound_selected_preview.mp4", mime="video/mp4")
-                save_video_button(project, previews[letter], filename="scenesound_selected_preview.mp4",
-                                  key="comparison_save_video", prompt=winner.get("prompt", ""), source="selected_preview")
-        preferred = state.get("saved_choice") or project.get("preferred_media_id")
-        if preferred:
-            st.caption(f"Saved project choice: {preferred[:8]}. Load project soundtracks above to reopen it.")
+                if st.session_state.get('firebase_session'):
+                    autosave_media(project, {'data': previews[letter], 'filename': 'scenesound_selected_preview.mp4',
+                        'mime': 'video/mp4', 'prompt': winner.get('prompt', ''), 'source': 'selected_preview'},
+                        key='comparison_retry_video', kind='video')

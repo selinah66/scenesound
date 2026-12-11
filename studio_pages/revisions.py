@@ -78,12 +78,11 @@ def _open_prompt_editor(project, pages, notice):
     st.session_state.update({
         f'{pid}_prompt_edit_mode': True,
         f'{pid}_edit_prompt_context': label,
-        f'{pid}_sync_brief_for_edit': True,
         f'{pid}_scroll_to_prompt': True,
         '_revision_notice': notice,
     })
     if pages is not None:
-        st.switch_page(pages['scene'])
+        st.switch_page(pages['generate'])
     else:
         st.rerun()
 
@@ -119,7 +118,7 @@ def begin_prompt_edit(project, state, result, pages):
             active_parent_version_id=parent_id, active_feedback_text='', active_feedback_struct=None,
             retained_preferences=dict(parent.get('preferences_snapshot') or {}),
         )
-    _open_prompt_editor(project, pages, 'Edit the instructions below, then return to Generate audio.')
+    _open_prompt_editor(project, pages, 'Edit the prompt below, then choose Generate next version.')
 
 
 def _apply_revision(project, prompt, parent_id, feedback, preferences, notice, pages=None):

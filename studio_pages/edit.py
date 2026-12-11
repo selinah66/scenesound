@@ -2,12 +2,13 @@
 import streamlit as st
 from audio_catalog import choose_audio, audio_name
 from audio_playback import play_audio
+from media_autosave import autosave_media
 
 
 def render(project, root, pages):
     st.header('Soundtrack editor')
     st.caption('Optional: trim, fade, layer and organize your soundtracks. Play the mix with your footage, then export audio or video.')
-    st.caption('Choose Save version to make your mix available for preview and download below. Use Save WAV to project to keep it after signing out.')
+    st.caption('Choose Create version to render your edits into an audio file. Completed versions save automatically and appear below for preview and download. Unrendered timeline edits stay in this visit.')
 
 
 def result_actions(project, pages):
@@ -16,6 +17,7 @@ def result_actions(project, pages):
     mix = versions[-1]
     if mix.get('project_id') != project['id']: return
     st.subheader(f"Latest edited mix · {audio_name(mix)}")
+    autosave_media(project, mix, key='retry_edited_mix_save')
     play_audio(mix)
     st.download_button('Download edited audio', mix['data'], file_name=mix['filename'], mime=mix['mime'], key='edited_audio_download')
     if st.button('Preview this mix with video'):

@@ -106,3 +106,6 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:20px;pa
  .st-key-studio_brand_row .studio-brand-note{display:none}
  .st-key-studio_brand_row [data-testid="stButton"] button{font-size:12px;padding:6px 10px}
 }
+
+/* The session bridge is functional, not an extra user-facing panel. */
+.st-key-browser_session_bridge {margin: 0; padding: 0;}

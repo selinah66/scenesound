@@ -51,7 +51,7 @@ def save_video_button(project, video_bytes, *, filename, key, prompt="", source=
 def show_saved_media(project):
     """Call only after require_workspace() has verified the current identity."""
     with st.expander("Saved project files"):
-        st.caption("Open audio and video previews you saved to this project. Saving and opening files does not generate new audio.")
+        st.caption("Open audio and video files saved automatically to this project. Saving and opening files does not generate new audio.")
         index = st.session_state.get("saved_media_index")
         if index and index.get("project_id") != project["id"]:
             st.session_state.pop("saved_media_index", None)
@@ -73,7 +73,7 @@ def show_saved_media(project):
             return
         records = index["records"]
         if not records:
-            st.caption("No saved files yet. Try sample audio, then choose Save sample audio to project.")
+            st.caption("No saved files yet. Generated audio, uploads and completed versions are saved here automatically.")
             return
         st.caption(f"Showing {len(records)} saved file(s), up to 50 per list.")
         lookup = {record["id"]: record for record in records}

@@ -19,7 +19,7 @@ No Gemini key or separate language-model API is required by this runtime. Local 
 
 Use [release setup](RELEASE_SETUP.md), including configured Firebase and a server-side `STABILITY_API_KEY`. A key alone does not configure accounts, private projects or Storage. Real provider requests need the team's available credits and a positive app allowance.
 
-1. Create/open an owned project and review the prompt on Describe scene.
+1. Sign in and create/open an owned project on Home. Create the prompt on Step 1 and review/edit it on Step 2.
 2. On Generate audio, choose the explicit Generate action. The request includes the submitted prompt, duration, mood/signature and optional revision parent/feedback.
 3. While pending, check the existing request rather than resubmitting. The preceding completed audio remains available.
 4. On completion, the result is privately saved and can be played/downloaded or reopened from its project.

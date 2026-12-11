@@ -3,9 +3,11 @@ import streamlit as st
 from pathlib import Path
 from generation_ui import generation_controls
 from comparison_ui import remember_completed
-from studio_state import inputs, signature
+from studio_state import inputs, signature, set_prompt
+from mvp.prompts import validate_prompt
 from audio_catalog import choose_audio, audio_name
 from audio_playback import play_audio
+from media_autosave import autosave_media
 from studio_pages.revisions import (
     history, remember_version, complete_revision, begin_prompt_edit, saved_history_controls, render as revision_controls,
 )
@@ -16,23 +18,35 @@ def render(project, root, pages):
     history(project)
     complete_revision(project, state, st.session_state.get('audio_result'))
     revising = bool(st.session_state.get('active_parent_version_id'))
-    st.header('2. Generate audio')
-    st.caption('Create a soundtrack from your reviewed prompt, listen, and download the audio.')
+    st.header('2. Review your prompt & generate audio')
+    st.caption('Review and edit your audio instructions, then choose Generate audio when ready.')
     if notice := st.session_state.pop('_revision_notice', None):
         st.success(notice)
     if revising:
-        st.info('Your prompt is ready for another version. Choose Generate next version when ready; your previous audio stays available.')
-        if st.button('Edit this prompt again', key=f"{project['id']}_edit_draft_again"):
-            from studio_pages.revisions import _open_prompt_editor
-            _open_prompt_editor(project, pages, 'Continue editing your draft below.')
+        if context := st.session_state.get(f"{project['id']}_edit_prompt_context"):
+            st.caption(f'Revising {context}')
+        st.info('You are preparing another version. Edit the prompt below, then choose Generate next version. Your previous audio stays available.')
     if state['prompt'] is None:
         st.info('Create a prompt on Describe scene first. Existing saved audio can still be used below.')
         st.page_link(pages['scene'], label='Describe scene')
     else:
-        with st.expander('Prompt for your next version' if revising else 'Your audio prompt',
-                         expanded=not bool(st.session_state.get('audio_result'))):
-            st.write(state['prompt'])
-            st.caption(f"{signature(state)[1]} · {state['audio_type']} · {state['duration']} seconds")
+        st.html('<h2 id="review-prompt">Your soundtrack prompt</h2>')
+        st.caption('These are the instructions for your next audio generation. Edit them directly here.')
+        key = f"{project['id']}_generate_prompt"
+        if st.session_state.get(key) != state['prompt']:
+            st.session_state[key] = state['prompt']
+        def edited():
+            set_prompt(st.session_state, project['id'], st.session_state[key])
+            if st.session_state.get('active_parent_version_id') and not st.session_state.get('active_feedback_text'):
+                st.session_state['active_feedback_text'] = 'Manually edited the soundtrack prompt.'
+        st.text_area('Audio instructions', key=key, height=220, on_change=edited)
+        st.caption(f"{signature(state)[1]} · {state['audio_type']} · {state['duration']} seconds")
+        validation = validate_prompt(state['prompt'], state['duration'])
+        for warning in validation.get('warnings', []):
+            st.warning(warning)
+        if st.session_state.pop(f"{project['id']}_scroll_to_prompt", False):
+            st.html("""<script>requestAnimationFrame(()=>{const el=document.getElementById('review-prompt');
+              if(el)el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});});</script>""", unsafe_allow_javascript=True)
     with st.container(key='soundtrack_panel'):
         st.caption('Generate uses API credits. Playing or downloading an existing result does not generate again.')
         # Capture a completed result before the job controller can rerun the page.
@@ -73,6 +87,7 @@ def render(project, root, pages):
             mime = {'.mp3':'audio/mpeg','.wav':'audio/wav','.m4a':'audio/mp4','.ogg':'audio/ogg','.flac':'audio/flac'}
             record = {'data': uploaded.getvalue(), 'filename': uploaded.name,
                       'mime': mime[Path(uploaded.name).suffix.lower()], 'source': 'uploaded', 'project_id': project['id']}
+            autosave_media(project, record, key='retry_existing_audio_save')
             st.session_state['studio_uploaded_audio'] = record
             choose_audio(st.session_state, record, project['id'])
             play_audio(record)

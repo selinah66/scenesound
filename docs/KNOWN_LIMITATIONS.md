@@ -5,7 +5,7 @@
 - Mood suggestions and revision interpretation are local heuristics/rules, not a separate frontier language model. Stable Audio supplies pretrained generative audio.
 - The main generation form permits 5–20 seconds; prepared playback/editor/main previews use up to 30 seconds. A result is a creative starting point, not automatically synchronized final film sound.
 - Shorter audio can leave silence in longer previews. Original audio is replaced unless kept in mix settings. Preview controls and editor exports have distinct settings.
-- The unfinished multitrack arrangement is browser/session state. Persist rendered mixes or download them before logout, project switching or reload. Saved project metadata does not imply every local media byte is saved.
+- The unfinished multitrack arrangement is browser/session state. Use Create version to render and automatically save a completed mix, or download it before logout, project switching or reload. Saved project metadata does not imply every local media byte is saved.
 - List/history/backup sizes are bounded. The project backup supports up to 99 saved files and a 100-MB archive, with a smaller media budget; it excludes live jobs and unsaved uploads/timeline edits.
 - Saved-file lists are not fully paginated. Some model/provider failures leave an uncertain job and require a deliberate recovery choice; forgetting is not provider cancellation.
 - Media conversion/rendering uses server CPU/memory and can be slow. Preview cache helps repeated matching renders; service interruption can still affect retrieval/persistence.

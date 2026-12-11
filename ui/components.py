@@ -53,7 +53,7 @@ def intro(*, paged=False):
 
 
 def hero(*, paged=False):
-    steps = (['Describe', 'Generate audio', 'Preview &amp; export'] if paged else
+    steps = (['Describe', 'Review &amp; generate', 'Preview &amp; export'] if paged else
              ['Describe', 'Review prompt', 'Generate', 'Edit', 'Compare &amp; choose'])
     workflow = ''.join(f'<li><span>{i}</span>{label}</li>' for i, label in enumerate(steps, 1))
     st.html(f'''<section class="hero"><h1 class="visually-hidden">SceneSound</h1>{metal_wordmark()}
@@ -100,9 +100,10 @@ def example_demo(root):
         with sound:
             st.subheader("Two sound directions")
             st.image(str(root / "static/comparison-scene.jpg"), caption="Frame from the bundled Prototype 3 demo")
-            st.audio(str(root / "examples/demo_audio_A.m4a"), format="audio/mp4")
+            from audio_playback import play_audio
+            play_audio({'data': (root / 'examples/demo_audio_A.m4a').read_bytes(), 'name': 'Demo direction A'})
             st.caption("Direction A · prerecorded demo audio")
-            st.audio(str(root / "examples/demo_audio_B.m4a"), format="audio/mp4")
+            play_audio({'data': (root / 'examples/demo_audio_B.m4a').read_bytes(), 'name': 'Demo direction B'})
             st.caption("Direction B · prerecorded demo audio")
     st.html(f'<script>{(Path(__file__).parent / "player.js").read_text()}</script>',
             unsafe_allow_javascript=True)

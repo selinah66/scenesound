@@ -52,3 +52,19 @@ def choose_version(state, version_id):
         raise ValueError("Choose an available soundtrack.")
     state["selected"] = version_id
 
+
+
+def soundtrack_options(state, library):
+    """One picker across open/saved takes; keep selection when a save adds an ID."""
+    keys = state.setdefault('picker_keys', {})
+    options = {}
+    saved_keys = {}
+    for identity, version in state['versions'].items():
+        key = keys.setdefault(identity, 'saved:' + version['id'] if version.get('id') else 'open:' + identity)
+        options[key] = version
+        if version.get('id'):
+            saved_keys[version['id']] = key
+    for media_id, record in library.items():
+        if media_id not in saved_keys:
+            options.setdefault('saved:' + media_id, record)
+    return options

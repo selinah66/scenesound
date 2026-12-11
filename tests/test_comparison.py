@@ -5,7 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from comparison_state import workspace, remember_version, choose_version, preview_identity
-from prototype3_comparison.player import player_html
+from comparison_player.player import player_html
 
 
 def audio(data=b"audio", **kwargs):
@@ -91,7 +91,7 @@ def test_ui_demo_selection_reruns_and_export_without_generation():
     assert len(at.session_state["comparison_workspace"]["versions"]) == 2
     assert len(at.multiselect(key="comparison_tray").value) == 2
     choice = next(r for r in at.radio if r.label == "Which soundtrack fits best?")
-    choice.set_value(at.multiselect(key="comparison_tray").value[0]).run()
+    choice.set_value(next(iter(at.session_state["comparison_workspace"]["versions"]))).run()
     assert not at.exception
     assert at.session_state["comparison_workspace"]["selected"]
     at.button(key="comparison_demo").click().run()
@@ -103,7 +103,7 @@ def test_ui_library_failure_is_recoverable():
     with patch("comparison_ui.list_media", side_effect=RuntimeError("offline")):
         at = comparison_app()
         at.session_state["firebase_session"] = "offline"
-        at.run().button(key="comparison_load_library").click().run()
+        at.run()
         assert not at.exception
         assert any("could not be loaded" in error.value for error in at.error)
 
@@ -116,26 +116,34 @@ def test_preview_build_is_explicit_and_reused_on_rerun():
         at = comparison_app().run()
         at.button(key="comparison_demo").click().run()
         build.assert_not_called()
-        next(b for b in at.button if b.label == "Build comparison previews").click().run()
+        next(b for b in at.button if b.label == "Combine soundtracks with video").click().run()
         assert not at.exception
         assert build.call_count == 2
         at.run()
         assert build.call_count == 2
-        next(b for b in at.button if b.label == "Build comparison previews").click().run()
+        next(b for b in at.button if b.label == "Combine soundtracks with video").click().run()
         assert build.call_count == 2
         generate.assert_not_called()
         assert render.call_args.args[0] == {"A": b"preview", "B": b"preview"}
 
 
-def test_saved_library_uses_owner_checked_load_and_reopens_choice():
+@pytest.mark.parametrize("multiple", [False, True])
+def test_saved_library_uses_owner_checked_load_and_reopens_choice(multiple):
     record = {**audio(), "id": "saved-id", "kind": "audio", "project_id": "offline-project"}
-    with patch("comparison_ui.list_media", return_value=[record]), \
-            patch("comparison_ui.load_media", return_value=record) as load:
+    library = [record, {**record, "id": "other-id", "data": b"other"}] if multiple else [record]
+    records = {item['id']: item for item in library}
+    with patch("comparison_ui.list_media", return_value=library), \
+            patch("comparison_ui.load_media", side_effect=lambda session, pid, mid: records[mid]) as load, \
+            patch("comparison_ui.autosave_media"):
         at = comparison_app()
         at.session_state["firebase_session"] = "verified-session"
-        at.run().button(key="comparison_load_library").click().run()
-        at.multiselect(key="comparison_library_selection").set_value(["saved-id"]).run()
-        next(b for b in at.button if b.label == "Add saved versions").click().run()
+        at.run()
         assert not at.exception
-        load.assert_called_once_with("verified-session", "offline-project", "saved-id")
-        assert len(at.session_state["comparison_workspace"]["versions"]) == 1
+        assert not any(w.key == "comparison_library_selection" for w in at.multiselect)
+        if multiple:
+            assert len(at.multiselect(key="comparison_tray").value) == 2
+        else:
+            assert not any(w.key == "comparison_tray" for w in at.multiselect)
+        # Records already containing bytes do not need another Storage read.
+        load.assert_not_called()
+        assert len(at.session_state["comparison_workspace"]["versions"]) == len(library)
