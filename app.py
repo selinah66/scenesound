@@ -7,7 +7,7 @@ from editing_workspace import show_sound_workspace
 from firebase_ui import require_workspace, _log_out
 from firebase_backend import BackendError
 from project_state import initialize, sync
-from project_tools_ui import show_project_tools, show_restore_tools
+from project_tools_ui import show_project_tools
 from media_ui import show_saved_media
 from studio_pages import home, scene, generate, preview, edit, compare
 from studio_state import inputs
@@ -69,7 +69,6 @@ else:
     with st.sidebar:
         save_status = st.empty()
         show_saved_media(project)
-        show_restore_tools(st.session_state['firebase_session'])
     if result := st.session_state.get('audio_result'):
         remember_completed(project, result)
     st.html('<style>.st-key-studio_editor_mount{' + ('display:block' if editing else 'display:none') + '}</style>')

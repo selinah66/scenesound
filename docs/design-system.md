@@ -94,7 +94,7 @@ Some controls are native Streamlit widgets. Preserve their semantics and keyboar
 
 ## Workflow hierarchy
 
-The current shared MVP follows:
+The original shared MVP workflow was:
 
 1. Describe the scene and choose audio settings.
 2. Retrieve and select relevant descriptions.
@@ -106,7 +106,7 @@ The comparison prototype adds two alternatives and a selection step. These addit
 
 ## Metallic wordmark and motion
 
-The original design references `SceneSound-editor.html` as the source for a proposed interactive wordmark and `tokens.css` for shared styling. Retain these files if the actual implementation depends on them. Their presence and use were not checked as part of this documentation update.
+The current app loads the wordmark implementation from `ui/metal-wordmark.js` and shared design tokens from `static/tokens.css` through `ui/components.py`. The previously mentioned `SceneSound-editor.html` is not included and is not a required runtime file. The editor has its own frontend styles. See the main README for the current three-step flow and optional tools.
 
 Original wordmark settings were **color mix 0.9**, **flow 0.35**, **fluidity 1**, and **melt 1**. They document the visual exploration and do not establish that the Streamlit version contains the original WebGL shader or pointer interaction. A static asset or simpler rendering can carry the same brand identity.
 
@@ -137,3 +137,7 @@ No Lighthouse score or accessibility conformance level is claimed by this docume
 - Source footage and sample recordings are demonstration content rather than evidence of automatic video understanding.
 
 The main MVP README contains the current user flow, architecture, setup, screenshots, example outputs, and media credits. This file supplements it with design rationale and review criteria.
+
+## Embedded-editor asset path
+
+The editor frontend is served separately from the main app. `static/tokens.css` is canonical; `editing_workspace/frontend/tokens.css` is its served copy, imported locally by workspace.css. After changing tokens, run `python tools/sync_editor_tokens.py`. The readiness check detects missing or out-of-sync copies. This replaces the broken older import pointing to a nonexistent app/static directory.

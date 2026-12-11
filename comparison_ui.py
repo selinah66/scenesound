@@ -11,7 +11,7 @@ from audio_metadata import version_metadata
 from comparison_state import workspace, remember_version, preview_identity, choose_version
 from firebase_backend import get_project, _clients
 from media_ui import save_video_button
-from prototype3_comparison.player import render_player
+from comparison_player.player import render_player
 from scene_preview import PreviewError, create_preview, probe_video_metadata
 
 ROOT = Path(__file__).resolve().parent

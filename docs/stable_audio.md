@@ -1,122 +1,51 @@
-# SceneSound — Stable Audio Integration
+# Stable Audio integration — current final app
 
-Technical documentation for the shared MVP’s audio-generation component, implemented in repository-root `mvp/audio.py` and connected to the Streamlit interface in `app.py`.
+## Architecture
 
-## Purpose and current scope
+The reviewed prompt reaches `generation_ui.generation_controls`, which delegates to `mvp.generation_jobs`. The job module checks the current user/project, validates the request, reserves quota with a write precondition and then calls the provider adapter in `mvp/audio.py`. The current request selects `stable-audio-3`, with MP3 output.
 
-The integration turns a reviewed text prompt into an audio result using Stable Audio. It supports request submission, generation-ID tracking, status checks, error handling, and retrieval of completed audio. The MVP then provides playback, downloads, and optional video-preview assembly.
+No Gemini key or separate language-model API is required by this runtime. Local course NLP constructs/revises prompts; Stable Audio supplies pretrained audio generation. No audio-model training or fine-tuning is implemented.
 
-The team’s local Python code handles reference retrieval and prompt construction. Stable Audio provides pretrained audio generation. This integration does not call Gemini or train an audio model.
-
-## Setup
-
-From the repository root, activate the project environment and install dependencies:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-Create `.streamlit/secrets.toml` in the repository root:
-
-```toml
-STABILITY_API_KEY = "PASTE_YOUR_OWN_KEY_HERE"
-```
-
-Use your own Stability API key and available credits. Restart Streamlit after configuring the key. Keep this file excluded from Git and submission archives. On Streamlit Community Cloud, configure the same setting in the app’s Secrets settings; a GitHub Actions secret is not automatically available to the deployed Streamlit app.
-
-Launch the shared MVP:
-
-```bash
-python -m streamlit run app.py
-```
-
-Retrieval, local prompt construction, and sample-audio playback work without a generation key. FFmpeg is required for video-preview assembly, not for submitting audio requests.
-
-## Request lifecycle
-
-| Stage | Application behavior |
+| Layer | Responsibility |
 | --- | --- |
-| Prepare | Build an editable prompt from the scene, mood, audio category, duration, and user-selected references. |
-| Submit | An explicit **Generate audio** action calls `start_audio_generation` once and receives a generation ID. |
-| Retain | Save the ID and submitted settings in session state so later interactions refer to the same request. |
-| Check | **Check generation status** calls `fetch_audio_result` with the saved ID. A pending result does not require another submission. |
-| Complete | Store the returned audio bytes and display playback and download controls. |
-| Preview | Combine the saved audio with uploaded footage locally. Previewing does not submit another audio generation. |
+| `mvp/prompts.py` | Build/validate editable audio instructions from the written brief and optional references. |
+| `studio_pages/revisions.py`, `mvp/refinement.py`, `mvp/iteration.py` | Interpret a plain-language change request using local rules; retain parent and preference metadata, then return to prompt editing. |
+| `generation_ui.py` | Explicit submit/check/reopen/forget controls and allowance display. |
+| `mvp/generation_jobs.py` | Durable current-job/attempt state, compare-and-set updates, app quota reservation and private completed-result save. |
+| `mvp/audio.py` | HTTP submission and result retrieval; input/status handling without automatic paid-request retries. |
+| `cloud_storage.py`, `project_state.py` | Private media, version metadata and saved scene/history/preferences. |
 
-The previous completed result stays available while a new request is pending. Keep each result associated with its submitted prompt and duration so edits to the next request do not relabel older audio.
+## Setup and user flow
 
-## Python interface
+Use [release setup](RELEASE_SETUP.md), including configured Firebase and a server-side `STABILITY_API_KEY`. A key alone does not configure accounts, private projects or Storage. Real provider requests need the team's available credits and a positive app allowance.
 
-The integration’s documented interface is:
+1. Create/open an owned project and review the prompt on Describe scene.
+2. On Generate audio, choose the explicit Generate action. The request includes the submitted prompt, duration, mood/signature and optional revision parent/feedback.
+3. While pending, check the existing request rather than resubmitting. The preceding completed audio remains available.
+4. On completion, the result is privately saved and can be played/downloaded or reopened from its project.
+5. To iterate, describe what should stay or change. Review the revised prompt before explicitly generating another version.
 
-| Function or exception | Responsibility |
-| --- | --- |
-| `start_audio_generation(prompt, duration, api_key)` | Submit one request and return its generation ID. |
-| `fetch_audio_result(job_id, api_key)` | Retrieve an existing request; return `None` while pending or audio bytes when ready. |
-| `wait_for_audio(job_id, api_key, timeout_seconds=300, poll_seconds=10)` | Optional script helper that polls an existing job rather than submitting one. |
-| `StableAudioError` | Report a provider/network failure through a message suitable for the interface. |
-| `ValueError` | Report invalid local inputs before submission. |
+Current job statuses include submitting, pending, uncertain, ready, failed and dismissed. Job state and provider IDs are stored in Firestore, not only browser session state. The browser still keeps temporary playback bytes and unsaved editor state.
 
-Example integration outline, with `edited_prompt`, `duration`, and `api_key` supplied by the application:
+## Adapter contract
 
-```python
-from mvp.audio import start_audio_generation, fetch_audio_result
+- `start_audio_generation(prompt, duration, api_key)` submits one request and returns its provider ID.
+- `fetch_audio_result(generation_id, api_key, ...)` checks an existing result, returning None while pending or audio bytes on completion.
+- `wait_for_audio(...)` is an optional polling helper; the app uses explicit status controls.
+- `StableAudioError` carries provider/network failures for handling at the UI boundary. Validate before submitting and do not expose credentials.
 
-# Run only after an explicit Generate action.
-job_id = start_audio_generation(edited_prompt, duration, api_key)
+The app should use generation_jobs rather than calling the adapter directly from multiple UI paths; bypassing it could omit quota, concurrency or ownership controls.
 
-# Save job_id immediately. Run this separately when checking status.
-audio_bytes = fetch_audio_result(job_id, api_key)
-if audio_bytes is None:
-    print("Still processing; check this same request again later.")
-else:
-    print("Audio is ready for playback and download.")
-```
+## Usage and recovery
 
-In Streamlit, retain completed bytes in `st.session_state` and render `st.audio` and download controls outside the generation-button block. Use the format returned by the integration; the supplied MVP result is an MP3, displayed with `audio/mpeg`.
+The default allowance is four generations per user per UTC day across projects. The environment variable `SCENESOUND_DAILY_GENERATION_LIMIT` overrides top-level Streamlit Secrets. Zero blocks new submissions, not retrieval. One active request is allowed per project. These are app counters, not a billing statement.
 
-## Errors and recovery
+Confirmed rejection can release the app reservation. Accepted/ambiguous requests continue to count. Unknown acceptance is not automatically retried, because the provider may already be working. An authorized recovery action stops app tracking; it does not cancel provider processing or guarantee a refund. Preserve the provider ID whenever one is known.
 
-| Situation | Handling |
-| --- | --- |
-| Missing key | Explain how to configure the secret; offer sample audio for exploration. |
-| Invalid local input | Correct the prompt or settings before submitting. |
-| Authentication or insufficient-credit error | Check the configured account and credits before making another request. |
-| Pending generation | Keep the generation ID and check it again. |
-| Status-check network failure or rate limit | Preserve the ID and retry the status check later. |
-| Submission connection failure | Acceptance may be uncertain. Avoid automatically repeating a submission that could create another paid job. |
-| Missing or expired result | Explain that the result may no longer be retrievable. Download completed work promptly. |
-| Unrecoverable pending job | Use **Forget pending request** to clear local tracking if needed. This does not cancel provider processing or guarantee a refund. A new generation can incur another charge. |
+Playing/downloading existing audio, drafting text, comparing versions and building an MP4 do not submit a fresh audio generation. Provider result retention/pricing/limits are external terms; check current official documentation before relying on them.
 
-A local polling timeout stops local waiting; it does not cancel the remote job. Keep the ID if it is available. Session state is temporary, so a server restart or lost session may also remove local tracking.
+## Verification
 
-## Credit use and secrets
+See [release verification](RELEASE_VERIFICATION.md) for executed offline tests and the distinction from SDK/emulator/browser tests. Historical MVP media/screenshots provide examples, not a current live API acceptance result. Record any authorized live generation in [acceptance results](ACCEPTANCE_RESULTS.md), without private keys or tokens.
 
-New generation requests can use provider credits. Playback, downloads, local retrieval, sample loading, and FFmpeg previews do not create new audio generations. Status checks retrieve the existing job rather than resubmitting it.
-
-The key belongs on the server. Do not put it in source code, screenshots, example prompts, media metadata, or the public repository. Visitors to a hosted app with generation enabled may use its configured credits.
-
-## Evidence and verification limits
-
-- The team reports successful hosted-app and sample-audio playback tests.
-- Supplied MVP screenshots show a submitted request and a completed 10-second result labeled as generated with Stable Audio.
-- The team supplied `scenesound_generated.mp3` and `scenesound_prompt.txt` from the demonstration session. The audio file was checked as approximately 10 seconds, stereo, 44.1 kHz; the prompt requests a tense rainy-alley soundscape.
-- The original integration notes report 14 passing offline tests with mocked HTTP responses. That is a historical result, not a claim that the current repository’s tests were rerun during this documentation update.
-- This edit made no live API request and does not measure output quality or production reliability.
-
-Where the test suite is included, run it from the repository root:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-Review provider documentation for current API requirements, limits, result availability, and pricing. This document describes the project integration rather than fixing those external terms in place.
-
-## References
-
-- [Stability AI platform](https://platform.stability.ai/)
-- [Stable Audio text-to-audio reference](https://docs.stability.ai/api-reference/stable-audio/text-to-audio)
-- [Audio result retrieval reference](https://docs.stability.ai/api-reference/audio-results/fetch-audio-result)
-- [Streamlit session state](https://docs.streamlit.io/develop/api-reference/caching-and-state/st.session_state)
-
-The integration is SceneSound project code. The shared MVP README describes the class NLP components and the full user workflow.
+References: [Stability API documentation](https://docs.stability.ai/api-reference/stable-audio/text-to-audio), [Streamlit session state](https://docs.streamlit.io/develop/api-reference/caching-and-state/st.session_state).

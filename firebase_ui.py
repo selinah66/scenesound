@@ -222,11 +222,11 @@ def require_workspace():
             except Exception:
                 st.error("The project could not be created or opened. Check your project list before retrying.")
 
-        # Put the Advanced section below saved media when a project is active.
-        # Before a project is open, keep backup import available here.
-        if not active_id:
-            from project_tools_ui import show_restore_tools
-            show_restore_tools(session)
+        # One owner renders backup controls for every authenticated studio run.
+        # Do not also call show_restore_tools from app.py: its widget keys would
+        # be registered twice, causing StreamlitDuplicateElementKey.
+        from project_tools_ui import show_restore_tools
+        show_restore_tools(session)
 
     if profile.get("role") == "admin" and st.session_state.get("show_generation_admin"):
         from admin_generation_ui import show_generation_dashboard

@@ -80,6 +80,7 @@ class FakeStreamlit(ModuleType):
     def __enter__(self): return self
     def __exit__(self, *args): return False
     def __getattr__(self, name): return lambda *a, **k: None
+    def empty(self): return self
     def container(self, *args, **kwargs):
         self.containers.append(kwargs.get('key')); return self
     def expander(self, *args, **kwargs): return self
@@ -117,7 +118,7 @@ def app_dependencies(st):
         'firebase_ui': SimpleNamespace(require_workspace=Mock(return_value={'id': 'project', 'title': 'Demo'}), _log_out=Mock()),
         'firebase_backend': SimpleNamespace(BackendError=RuntimeError),
         'project_state': SimpleNamespace(initialize=Mock(), sync=Mock()),
-        'project_tools_ui': SimpleNamespace(show_project_tools=Mock()),
+        'project_tools_ui': SimpleNamespace(show_project_tools=Mock(), show_restore_tools=Mock()),
         'media_ui': SimpleNamespace(show_saved_media=Mock(), save_audio_button=Mock()),
         'generation_ui': SimpleNamespace(generation_controls=Mock()),
         'mvp.nlp': SimpleNamespace(load_sound_descriptions=Mock(return_value=[]), retrieve_examples=Mock(return_value=[])),

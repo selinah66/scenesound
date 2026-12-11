@@ -1,3 +1,5 @@
+> **Historical checkpoint.** This document records an earlier implementation/handoff. Use [current setup](RELEASE_SETUP.md), the [main README](../README.md) and [documentation index](README.md) for the integrated final app. Historical test reports below are not current acceptance evidence.
+
 # Install the SceneSound page layout
 
 This update is based on the latest uploaded `scenesound(1).zip`, including the
