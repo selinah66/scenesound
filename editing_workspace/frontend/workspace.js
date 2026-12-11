@@ -53,6 +53,11 @@
     {isStreamlitMessage: true, type: "streamlit:" + type, ...data}, "*",
   );
 
+  function mediaUrl(url) {
+    // The component lives two levels below the Streamlit app's base path.
+    return url.startsWith("/media/") ? new URL("../.." + url, document.baseURI).href : url;
+  }
+
   function simplifySelect(select, onlyCurrent = false) {
     // A sole valid choice is shown as readable text, not an inactive dropdown.
     let choices = [...select.options].filter(option => !option.disabled && !option.hidden);
@@ -163,7 +168,7 @@
       stop(true);
       picture = config.picture;
       original = null;
-      if (picture) video.src = picture.url;
+      if (picture) video.src = mediaUrl(picture.url);
       else video.removeAttribute("src");
       video.hidden = !picture;
       $("empty-video").hidden = Boolean(picture);
@@ -647,12 +652,13 @@
   }
 
   function download(url, filename) {
-    $("export-link").href = url;
+    const source = mediaUrl(url);
+    $("export-link").href = source;
     $("export-link").download = filename;
     $("export-link").textContent = "Download " + filename.split(".").pop().toUpperCase();
     $("export-link").hidden = false;
     const player = $(filename.endsWith(".mp4") ? "export-video" : "export-audio");
-    player.src = url;
+    player.src = source;
     player.hidden = false;
     $("export-ready").textContent = "Ready to preview and download. This file includes the edits you prepared.";
     $("export-ready").hidden = false;
