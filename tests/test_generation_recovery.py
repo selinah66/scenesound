@@ -1,8 +1,9 @@
 """Local integration tests. Set FIRESTORE_EMULATOR_HOST=127.0.0.1:PORT to run."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from os import environ
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 from uuid import uuid4
@@ -11,7 +12,9 @@ from google.api_core.exceptions import DeadlineExceeded
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 from streamlit.testing.v1 import AppTest
+from streamlit.util import calc_hash
 
+from cloud_storage import CloudStorageError
 from firebase_backend import BackendError
 from mvp import generation_jobs as jobs
 from mvp.audio import StableAudioError
@@ -31,7 +34,7 @@ class RecoveryTests(TestCase):
         self.addCleanup(db.close)
         self.db = db
         self.enterContext(patch.dict(environ, {"SCENESOUND_DAILY_GENERATION_LIMIT": "4"}))
-        for module in ("firebase_backend", "mvp.generation_jobs"):
+        for module in ("firebase_backend", "mvp.generation_jobs", "project_state", "cloud_storage"):
             self.enterContext(patch(f"{module}._clients", return_value=(None, db)))
         self.enterContext(patch("firebase_backend.require_user", side_effect=lambda session: session))
         self.enterContext(patch("firebase_ui.require_user", side_effect=lambda session: session))
@@ -80,6 +83,30 @@ class RecoveryTests(TestCase):
         self.assertEqual([c.args[0] for c in self.fetch.call_args_list], [PROVIDER_ID] * 3)
         jobs.submit(self.session, self.project_id, self.read().update_time, *REQUEST)  # An intentional new take is allowed.
         self.assertEqual(self.post.call_count, 2)
+
+    def test_expired_check_can_resume_and_old_checker_cannot_overwrite_result(self):
+        jobs.submit(self.session, self.project_id, None, *REQUEST)
+        # Simulate a worker exiting after the claim and a later browser taking over.
+        with patch.object(jobs, "CHECK_LEASE", timedelta(seconds=-1)):
+            stale = jobs._claim_check(self.session, self.project_id, self.read().update_time)
+        self.assertEqual(jobs.check(self.session, self.project_id, self.read().update_time, "key"), b"ID3-fixture")
+        with self.assertRaises(jobs.JobChanged):
+            jobs._write(stale, {"status": "failed", "check_until": None})
+        self.assertEqual(self.read().to_dict()["status"], "ready")
+        self.post.assert_called_once()
+        self.fetch.assert_called_once_with(PROVIDER_ID, "key")
+
+    def test_interrupted_save_releases_check_for_same_generation(self):
+        jobs.submit(self.session, self.project_id, None, *REQUEST)
+        self.save.side_effect = [CloudStorageError("Temporary storage error"), "restored-media"]
+        with self.assertRaises(CloudStorageError):
+            jobs.check(self.session, self.project_id, self.read().update_time, "key")
+        snapshot = self.read()
+        self.assertFalse(jobs.check_in_progress(snapshot.to_dict()))
+        jobs.check(self.session, self.project_id, snapshot.update_time, "key")
+        self.assertEqual(self.read().to_dict()["media_id"], "restored-media")
+        self.post.assert_called_once()
+        self.assertEqual(user_allowance(self.session)["used"], 1)
 
     def test_lost_database_acknowledgement_reconciles_without_a_second_post(self):
         write = jobs._write
@@ -180,34 +207,68 @@ class RecoveryTests(TestCase):
         with patch("mvp.generation_usage.utc_day", return_value="2026-12-08"):
             self.assertEqual(user_allowance(self.session)["used"], 1)
 
-    def open_signed_in_project(self):
+    def open_signed_in_project(self, page="generate"):
         app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20)
         app.secrets["STABILITY_API_KEY"] = "test-key"
         app.session_state["firebase_session"] = self.session
         app.session_state["firebase_user_id"] = self.session["uid"]
         app.session_state["active_project_id"] = self.project_id
+        # AppTest.switch_page accepts files; the studio registers callable routes.
+        app._page_hash = calc_hash(page)
         app.run()
         self.assertFalse(app.exception)
         return app
 
     def click(self, app, label):
-        next(button for button in app.button if button.label == label).click().run()
+        buttons = {button.label: button for button in app.button}
+        self.assertIn(label, buttons, ([message.value for message in app.error], list(buttons)))
+        buttons[label].click().run()
         self.assertFalse(app.exception)
 
+    def test_other_browser_refreshes_without_polling_again(self):
+        checking, resume = Event(), Event()
+
+        def wait_for_result(*args):
+            checking.set()
+            self.assertTrue(resume.wait(15))
+            return b"ID3-fixture"
+
+        self.fetch.side_effect = wait_for_result
+        jobs.submit(self.session, self.project_id, None, *REQUEST)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            first = pool.submit(jobs.check, self.session, self.project_id, self.read().update_time, "key")
+            try:
+                self.assertTrue(checking.wait(10))
+                other = self.open_signed_in_project()
+                self.click(other, "Refresh job status")
+                labels = [button.label for button in other.button]
+                self.assertNotIn("Forget pending request", labels)
+                self.assertNotIn("Check generation status", labels)
+            finally:
+                resume.set()
+            self.assertEqual(first.result(timeout=10), b"ID3-fixture")
+        self.click(other, "Refresh job status")
+        self.assertIn("Open completed audio", [button.label for button in other.button])
+        self.post.assert_called_once()
+        self.fetch.assert_called_once_with(PROVIDER_ID, "key")
+
     def test_reopen_in_fresh_streamlit_sessions(self):
+        audio = (ROOT / "examples/scenesound_generated.mp3").read_bytes()
+        self.fetch.return_value = audio
+        scene = self.open_signed_in_project("scene")
+        self.click(scene, "Create prompt")
         first = self.open_signed_in_project()
-        self.click(first, "Build & edit prompt")
         self.click(first, "Generate audio")
         self.assertEqual(self.read().to_dict()["status"], "pending")
 
-        reopened = self.open_signed_in_project()  # No prior prompt, job ID, or widget state.
+        reopened = self.open_signed_in_project()  # New session with only the account and project selected.
         self.click(reopened, "Check generation status")
         self.assertTrue(reopened.get("audio"))
         self.save.assert_called_once()
         self.assertEqual(self.read().to_dict()["media_id"], "saved-media")
 
         restored = self.open_signed_in_project()
-        with patch("generation_ui.load_media", return_value={"data": b"ID3-fixture"}) as load:
+        with patch("generation_ui.load_media", return_value={"id": "saved-media", "data": audio}) as load:
             self.click(restored, "Open completed audio")
             load.assert_called_once_with(self.session, self.project_id, "saved-media")
         self.assertTrue(restored.get("audio"))
