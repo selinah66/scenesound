@@ -19,6 +19,7 @@
   }));
   const sources = new Map();
   const takes = new Map();
+  const removedTakes = new Set();
   const mixes = new Map();
   const requests = new Map();
   const media = new Map();
@@ -34,6 +35,11 @@
   let libraryLoaded = false;
   let savedLibrary = {assignments: {}, names: {}};
   let exportUrl;
+  let exportFilename = "";
+  let exportNameDefault = "scenesound_mix";
+  let categoryWasChosen = false;
+  let pendingRemoval;
+  const categoryIds = ["category-ambience", "category-foley", "category-music"];
   const comparisons = {a: "", b: ""};
   let queuedRequest = Promise.resolve();
   const video = $("scene-video");
@@ -129,7 +135,9 @@
   const binFor = value => [...bins].find(([, name]) => name.toLowerCase() === String(value).toLowerCase())?.[0] || "unsorted";
 
   function storeTake(track, clip, name, bin) {
-    if (takes.size >= maxTakes) throw new Error("This workspace has reached its saved take limit.");
+    if ([...takes.keys()].filter(id => !removedTakes.has(id)).length >= maxTakes) {
+      throw new Error("This workspace has reached its saved take limit. Remove an unused take first.");
+    }
     const take = {id: uid(), track: track.id, kind: track.kind, name, bin, clip: copy(clip)};
     takes.set(take.id, take);
     track.take = take.id;
@@ -209,7 +217,7 @@
   }
 
   function drawLibrary() {
-    const items = [...takes.values(), ...mixes.values()].reverse();
+    const items = [...takes.values()].filter(take => !removedTakes.has(take.id)).concat([...mixes.values()]).reverse();
     const bin = (id, name) => {
       const count = id === "all" ? items.length : items.filter(item => item.bin === id).length;
       return `<div class="bin-row"><button class="bin" data-bin="${id}" aria-pressed="${filter === id}"><span>${escape(name)}</span><span>${count}</span></button>` +
@@ -227,7 +235,8 @@
         : "";
       return `<article class="asset"><h3>${escape(item.name)}</h3><p class="help">${escape(details)} · ${seconds.toFixed(1)}s</p>
         <div class="actions"><button class="text-button" data-use="${item.id}">${isMix ? "Open mix" : "Use in mix"}</button>
-        <button class="text-button" data-rename="${item.id}">Rename</button>${actions}</div>
+        <button class="text-button" data-rename="${item.id}">Rename</button>${actions}
+        <button class="text-button remove-version" data-remove="${item.id}">Remove from editor</button></div>
         <select data-file="${item.id}" aria-label="Move ${escape(item.name)} to mood bin">${options(item.bin)}</select></article>`;
     }).join("") || '<p class="help">No takes or mixes in this bin yet.</p>';
   }
@@ -334,13 +343,23 @@
   function drawComparison() {
     const candidates = [...mixes.values()].filter(mix => mix.picture === picture?.id);
     for (const slot of ["a", "b"]) {
-      if (!candidates.some(mix => mix.id === comparisons[slot])) {
-        comparisons[slot] = candidates[slot === "a" ? 0 : 1]?.id || "";
+      if (!candidates.some(mix => mix.id === comparisons[slot])) comparisons[slot] = "";
+    }
+    if (comparisons.a === comparisons.b) comparisons.b = "";
+    for (const slot of ["a", "b"]) {
+      const other = slot === "a" ? "b" : "a";
+      if (!comparisons[slot]) {
+        comparisons[slot] = candidates.find(mix => mix.id !== comparisons[other])?.id || "";
       }
+    }
+    for (const slot of ["a", "b"]) {
+      const other = slot === "a" ? "b" : "a";
+      const available = candidates.filter(mix => mix.id !== comparisons[other]);
       const select = $("compare-" + slot);
-      select.innerHTML = '<option value="">Choose completed version</option>' + candidates.map(mix =>
+      select.innerHTML = '<option value="">Choose completed version</option>' + available.map(mix =>
         `<option value="${mix.id}">${escape(mix.name)} · ${escape(bins.get(mix.bin))}</option>`).join("");
       select.value = comparisons[slot];
+      select.disabled = !available.length;
       $("play-" + slot).disabled = !comparisons[slot];
       $("play-" + slot).setAttribute("aria-pressed", String(Boolean(playing?.mixId) && playing.mixId === comparisons[slot]));
     }
@@ -352,11 +371,50 @@
   for (const slot of ["a", "b"]) {
     $("compare-" + slot).onchange = event => {
       const chosen = event.target.value;
+      const other = slot === "a" ? "b" : "a";
+      if (chosen && (chosen === comparisons[other] || !mixes.has(chosen)
+          || mixes.get(chosen).picture !== picture?.id)) {
+        notice("Choose a different completed version for A and B.");
+        drawComparison();
+        return;
+      }
       stop();
       comparisons[slot] = chosen;
       drawComparison();
     };
     $("play-" + slot).onclick = () => void play(false, comparisons[slot]);
+  }
+
+  function showRemoval(id) {
+    const item = takes.get(id) || mixes.get(id);
+    if (!item) return;
+    pendingRemoval = id;
+    $("remove-version-name").textContent = `Remove "${item.name}" from the editor list?`;
+    openDialog($("remove-dialog"));
+  }
+
+  function removeVersion(id) {
+    if (!takes.has(id) && !mixes.has(id)) return;
+    stop();
+    if (mixes.has(id)) mixes.delete(id);
+    else removedTakes.add(id);
+    // Keep take records needed by the current timeline and saved mix snapshots.
+    // Removing a sidebar entry must not discard edits or break Open mix later.
+    const retained = new Set(tracks.map(track => track.take));
+    for (const mix of mixes.values()) {
+      for (const track of mix.tracks) retained.add(track.take);
+    }
+    for (const take of removedTakes) {
+      if (!retained.has(take)) { takes.delete(take); removedTakes.delete(take); }
+    }
+    const usedSources = new Set([...takes.values()].map(take => take.clip.source));
+    for (const track of allTracks()) usedSources.add(track.clip.source);
+    for (const mix of mixes.values()) {
+      for (const track of [mix.original, ...mix.tracks].filter(Boolean)) usedSources.add(track.clip.source);
+    }
+    for (const source of sources.keys()) if (!usedSources.has(source)) sources.delete(source);
+    draw();
+    notice("Removed from this editor list. Your timeline and saved project files are unchanged.");
   }
 
   function useTake(take) {
@@ -610,6 +668,7 @@
 
   function addDialog(track) {
     targetTrack = track;
+    categoryWasChosen = false;
     $("add-title").textContent = track ? "Add take to " + track.name : "Add audio layer";
     const candidates = [...media.values()].map(source => `<option value="${escape(source.id)}">${escape(source.name)}</option>`);
     $("add-source").innerHTML = candidates.join("") + '<option value="upload">Upload an audio file</option>';
@@ -626,7 +685,10 @@
     const option = $("add-source").value;
     $("upload-field").hidden = option !== "upload";
     const record = media.get(option);
-    if (record && !targetTrack) $("add-category").value = record.kind;
+    if (!targetTrack && !categoryWasChosen) {
+      const suggested = categoryIds.some(id => $(id).value === record?.kind) ? record.kind : "Music";
+      for (const id of categoryIds) $(id).checked = $(id).value === suggested;
+    }
   }
 
   function clearExportPlayback(reset = false) {
@@ -640,9 +702,16 @@
   function updateExport() {
     clearExportPlayback(true);
     const format = $("format").value;
+    exportFilename = "";
     const enabled = format !== "mp4" || picture;
     if (format === "mp4" || !selection()) $("scope").value = "mix";
     $("scope").disabled = format === "mp4" || !selection();
+    const defaultName = "scenesound_" + $("scope").value;
+    if (!$("export-name").value.trim() || $("export-name").value === exportNameDefault) {
+      $("export-name").value = defaultName;
+    }
+    exportNameDefault = defaultName;
+    $("export-name-label").textContent = `File name (.${format})`;
     simplifySelect($("scope"), $("scope").disabled);
     $("export-note").textContent = !enabled ? "Upload footage before exporting MP4." : (
       format === "mp4" ? "MP4 combines the video with the audible mix." :
@@ -654,10 +723,23 @@
     $("export-link").hidden = true;
   }
 
+  function updateDownloadName() {
+    if (!exportFilename) return;
+    const extension = exportFilename.slice(exportFilename.lastIndexOf(".")).toLowerCase();
+    let name = $("export-name").value.trim();
+    const suffix = /\.(mp3|wav|m4a|mp4|ogg|flac|zip|txt|json|csv|pdf)$/i;
+    while (suffix.test(name)) name = name.replace(suffix, "").trimEnd();
+    name = name.replace(/[\x00-\x1f\x7f<>:"/\\|?*]/g, "_").replace(/^[ .]+|[ .]+$/g, "")
+      .slice(0, 100).replace(/[ .]+$/g, "") || "scenesound";
+    if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i.test(name)) name = "_" + name;
+    $("export-link").download = name + extension;
+  }
+
   function download(url, filename) {
     const source = mediaUrl(url);
     $("export-link").href = source;
-    $("export-link").download = filename;
+    exportFilename = filename;
+    updateDownloadName();
     $("export-link").textContent = "Download " + filename.split(".").pop().toUpperCase();
     $("export-link").hidden = false;
     const player = $(filename.endsWith(".mp4") ? "export-video" : "export-audio");
@@ -800,7 +882,7 @@
   $("asset-list").onclick = event => {
     const button = event.target.closest("button");
     if (!button) return;
-    const {use, rename, compare, cloud} = button.dataset;
+    const {use, rename, compare, cloud, remove} = button.dataset;
     try {
       if (use) {
         if (mixes.has(use)) useMix(mixes.get(use));
@@ -808,7 +890,8 @@
       } else if (rename) {
         const item = takes.get(rename) || mixes.get(rename);
         showName("Rename version", item.name, item.bin, (name, bin) => {item.name = name; item.bin = bin;});
-      } else if (compare || cloud) void handoff(mixes.get(compare || cloud), compare ? "compare" : "save", button);
+      } else if (remove) showRemoval(remove);
+      else if (compare || cloud) void handoff(mixes.get(compare || cloud), compare ? "compare" : "save", button);
     } catch (error) { notice(error.message); }
   };
   $("asset-list").onchange = event => {
@@ -817,6 +900,12 @@
     (takes.get(id) || mixes.get(id)).bin = event.target.value;
     draw();
     void persistLibrary().catch(error => notice(error.message));
+  };
+  $("remove-form").onsubmit = event => {
+    event.preventDefault();
+    removeVersion(pendingRemoval);
+    pendingRemoval = undefined;
+    $("remove-dialog").close();
   };
   $("name-form").onsubmit = async event => {
     event.preventDefault();
@@ -836,6 +925,9 @@
   $("add-track").onclick = () => addDialog(null);
   $("add-take").onclick = () => addDialog(selection());
   $("add-source").onchange = updateAdd;
+  for (const id of categoryIds) {
+    $(id).onchange = () => { categoryWasChosen = true; };
+  }
   $("add-form").onsubmit = async event => {
     event.preventDefault();
     const button = event.submitter;
@@ -849,7 +941,10 @@
       const record = file ? {id: uid(), name: file.name.replace(/\.[^.]+$/, "")} : media.get(option);
       const source = await sourceFor(record, file);
       const name = $("add-name").value.trim() || record.name.slice(0, 80);
-      const kind = targetTrack?.kind || $("add-category").value;
+      const kind = targetTrack?.kind || categoryIds.map(id => $(id)).find(input => input.checked)?.value;
+      if (!["Ambience", "Action & Foley", "Music"].includes(kind)) {
+        throw new Error("Choose a category for this audio layer.");
+      }
       stop();
       addAudio(source, name, kind, targetTrack);
       $("add-dialog").close();
@@ -860,6 +955,10 @@
   };
 
   $("format").onchange = $("scope").onchange = updateExport;
+  $("export-name").oninput = updateDownloadName;
+  $("export-name").onkeydown = event => {
+    if (event.key === "Enter") { event.preventDefault(); updateDownloadName(); }
+  };
   $("export-mix").onclick = () => {stop(); updateExport(); openDialog($("export-dialog"));};
   $("export-form").onsubmit = async event => {
     event.preventDefault();

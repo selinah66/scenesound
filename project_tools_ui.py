@@ -1,5 +1,6 @@
 """Quiet autosave status, contextual recovery, and optional project backups."""
 import streamlit as st
+from download_ui import download_file
 
 from firebase_backend import BackendError
 from project_state import capture, sync
@@ -84,10 +85,10 @@ def _backup_controls(session, project_id):
             st.error('Backup preparation could not finish. Retry or use a smaller project.')
     backup = st.session_state.get('_prepared_backup')
     if backup and backup['project_id'] == project_id:
-        st.download_button(
-            'Download backup ZIP', backup['data'],
+        download_file(
+            st, 'Download backup ZIP', backup['data'],
             file_name='scenesound_project_backup.zip', mime='application/zip',
-            key='download_project_backup',
+            key='download_project_backup', identity=project_id,
         )
         st.caption(
             'This copy reflects the project when you prepared it. '

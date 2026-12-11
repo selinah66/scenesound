@@ -25,7 +25,8 @@ def ensure_saved(state, project_id, record, *, kind='audio', retry=False):
     if entry and entry.get('id'):
         record['id'] = entry['id']
         record['project_id'] = project_id
-        return entry['id']
+        if not entry.get('metadata_stale'):
+            return entry['id']
     if entry and entry.get('failed') and not retry:
         raise ValueError('Automatic save could not be confirmed. Retry saving; your local file is still available.')
     try:
@@ -42,7 +43,18 @@ def ensure_saved(state, project_id, record, *, kind='audio', retry=False):
     except Exception:
         cache[fingerprint] = {'failed': True}
         raise
-    cache[fingerprint] = {'id': media_id}
+    if kind == 'audio' and details:
+        # A -> B -> A is a new metadata write, even if A was saved earlier.
+        # Keep content-only upload receipts: re-reading an uploader must not
+        # re-upload its bytes or replace an edited name with the original one.
+        for receipt in cache.values():
+            if receipt.get('id') == media_id:
+                previous = receipt.get('details')
+                if previous is None or any(
+                        field in details and details[field] != value
+                        for field, value in previous.items()):
+                    receipt['metadata_stale'] = True
+    cache[fingerprint] = {'id': media_id, 'details': details}
     record.update(id=media_id, project_id=project_id)
     state.pop('saved_media_index', None)
     state.pop('_comparison_library_index', None)

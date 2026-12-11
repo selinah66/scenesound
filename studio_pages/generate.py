@@ -8,6 +8,7 @@ from mvp.prompts import validate_prompt
 from audio_catalog import choose_audio, audio_name
 from audio_playback import play_audio
 from media_autosave import autosave_media
+from download_ui import download_file
 from studio_pages.revisions import (
     history, remember_version, complete_revision, begin_prompt_edit, render as revision_controls,
 )
@@ -88,7 +89,9 @@ def render(project, root, pages):
             play_audio(result)
             if result.get('prompt') and state['prompt'] != result['prompt']:
                 st.caption('Playing your last completed version. Generate the updated prompt to hear your changes.')
-            st.download_button('Download audio', result['data'], file_name=result['filename'], mime=result['mime'])
+            download_file(st, 'Download audio', result['data'], file_name=result['filename'],
+                mime=result['mime'], key='download_generated_audio', identity=project['id'],
+                suggested_name=result.get('name') or result.get('version_name'))
             identity = result.get('generation_id') or result.get('id')
             if st.session_state.get('studio_last_generated') != identity:
                 choose_audio(st.session_state, result, project['id'])

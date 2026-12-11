@@ -92,7 +92,8 @@ def _media_url(data, mime, project_id, slot, *, filename=None):
 def _record(project, record, index, *, seed, state=None):
     signature = record.get("signature") or ()
     requested_type = record.get("audio_type") or (signature[2] if len(signature) > 2 else "")
-    kind = record.get("kind") or {
+    # Saved media uses kind='audio'; only editor categories belong on tracks.
+    kind = record.get("kind") if record.get("kind") in ("Ambience", "Music", "Action & Foley") else {
         "Ambience": "Ambience", "Instrumental music": "Music", "Sound effect": "Action & Foley",
     }.get(requested_type, "Music")
     filename = record.get("filename", "soundtrack.wav")

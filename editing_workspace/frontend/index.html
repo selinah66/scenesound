@@ -14,7 +14,6 @@
     <div><h1 id="workspace-title">Sound workspace</h1><p id="project-name"></p></div>
     <div class="actions">
       <button id="save-mix" class="button">Create version</button>
-      <button id="export-mix" class="button primary">Download audio / video</button>
     </div>
   </header>
   <p id="notice" class="notice" role="status">Opening workspace…</p>
@@ -43,7 +42,7 @@
       <label class="sr-only" for="seek">Scene playhead</label><input id="seek" class="seek" type="range" min="0" max="1" step="0.01" value="0">
       <section class="ab-panel" aria-labelledby="ab-title">
         <h2 id="ab-title">A/B mix comparison</h2>
-        <p class="help">Create two mix versions, then switch at the same scene position. Your timeline edits stay intact.</p>
+        <p class="help">Choose two different mix versions, then switch at the same scene position. Your timeline edits stay intact.</p>
         <div class="ab-choices">
           <div><label for="compare-a">Version A</label><select id="compare-a"></select><button id="play-a" class="button" aria-pressed="false">Play A</button></div>
           <div><label for="compare-b">Version B</label><select id="compare-b"></select><button id="play-b" class="button" aria-pressed="false">Play B</button></div>
@@ -99,7 +98,20 @@
       <footer id="timeline-status" class="timeline-status"></footer>
     </section>
   </div>
+  <footer class="export-bar" aria-labelledby="export-bar-title">
+    <div><h2 id="export-bar-title">Ready to export?</h2><p class="help">Download the current timeline as audio, or combine it with your video.</p></div>
+    <button id="export-mix" class="button primary">Download audio / video</button>
+  </footer>
 </main>
+
+<dialog id="remove-dialog" aria-labelledby="remove-title">
+  <form id="remove-form">
+    <h2 id="remove-title">Remove version from editor?</h2>
+    <p id="remove-version-name"></p>
+    <p class="help">This removes it from the editor list for this visit. Your current timeline stays intact, and saved files remain in Project library.</p>
+    <div class="actions dialog-actions"><button type="button" data-close class="button">Cancel</button><button type="submit" class="button remove-version">Remove from editor</button></div>
+  </form>
+</dialog>
 
 <dialog id="name-dialog" aria-labelledby="name-title">
   <form id="name-form">
@@ -117,7 +129,12 @@
     <label for="add-source">Audio source</label><select id="add-source"></select>
     <div id="upload-field" hidden><label for="audio-file">Audio file</label><input id="audio-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg"></div>
     <label for="add-name">Name</label><input id="add-name" maxlength="80" autocomplete="off">
-    <div id="category-field"><label for="add-category">Category</label><select id="add-category"><option>Ambience</option><option>Action &amp; Foley</option><option>Music</option></select></div>
+    <fieldset id="category-field" class="category-options">
+      <legend>Category</legend>
+      <label><input id="category-ambience" name="layer-category" type="radio" value="Ambience"> Ambience</label>
+      <label><input id="category-foley" name="layer-category" type="radio" value="Action &amp; Foley"> Action &amp; Foley</label>
+      <label><input id="category-music" name="layer-category" type="radio" value="Music" checked> Music</label>
+    </fieldset>
     <p id="add-error" class="error" role="alert"></p>
     <div class="actions dialog-actions"><button type="button" data-close class="button">Cancel</button><button class="button primary">Add audio</button></div>
   </form>
@@ -132,6 +149,8 @@
     <audio id="export-audio" controls preload="metadata" aria-label="Prepared audio download" hidden></audio>
     <video id="export-video" controls playsinline preload="metadata" aria-label="Prepared video download" hidden></video>
     <p id="export-ready" class="help" role="status" hidden></p>
+    <label for="export-name" id="export-name-label">File name (.wav)</label>
+    <input id="export-name" value="scenesound_mix" maxlength="120" autocomplete="off">
     <a id="export-link" class="button primary" download hidden>Download</a>
     <div class="actions dialog-actions"><button type="button" data-close class="button">Close</button><button id="start-export" class="button primary">Prepare download</button></div>
   </form>

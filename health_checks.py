@@ -7,7 +7,7 @@ import subprocess
 
 ROOT=Path(__file__).resolve().parent
 REQUIRED=[
- 'media_autosave.py','audio_playback.py','audio_player_frontend/player.js',
+ 'media_autosave.py','download_ui.py','audio_playback.py','audio_player_frontend/player.js',
  'browser_session.py','browser_session_frontend/index.html','browser_session_frontend/session.js',
  'comparison_player/__init__.py','comparison_player/player.py','comparison_player/assets/comparison-player.js',
  'app.py','studio_state.py','generation_ui.py','project_state.py','project_backup.py','project_tools_ui.py',

@@ -2,6 +2,8 @@
 from hashlib import sha256
 import json
 
+from audio_metadata import validate_metadata
+
 
 def workspace(session, project_id):
     state = session.get("comparison_workspace")
@@ -41,6 +43,48 @@ def remember_version(state, result):
             if result.get(field) is not None:
                 existing[field] = result[field]
     return identity
+
+
+def rename_version(session, project_id, version_id, name):
+    """Commit a name before widgets render, keeping this project's aliases in sync."""
+    state = session.get('comparison_workspace') or {}
+    if state.get('project_id') != project_id or version_id not in state.get('versions', {}):
+        raise ValueError('Open this soundtrack in its project before renaming it.')
+    name = validate_metadata({'version_name': name})['version_name']
+    version = state['versions'][version_id]
+    references = set(_record_aliases(version))
+
+    def matches(row):
+        if not isinstance(row, dict) or row.get('project_id', project_id) != project_id:
+            return False
+        if row is version:
+            return True
+        # Distinct generated/edited takes can share a content-addressed media ID.
+        for field in ('generation_id', 'edit_id'):
+            if row.get(field) and version.get(field) and row[field] != version[field]:
+                return False
+        if references.intersection(_record_aliases(row)):
+            return True
+        if row.get('version_id') in {version_id, version.get('generation_id'), version.get('edit_id')} - {None}:
+            return True
+        return (row.get('data') == version['data'] and
+                all(row.get(field) == version.get(field)
+                    for field in ('generation_id', 'edit_id', 'filename', 'prompt', 'parent_version_id')))
+
+    rows = [session.get(key) for key in (
+        'audio_result', 'studio_selected_audio', 'studio_uploaded_audio', 'opened_saved_media')]
+    rows += session.get('audio_versions', []) + session.get('edited_audio_versions', [])
+    rows += session.get('_studio_version_history', {}).get(project_id, [])
+    rows += list(state['versions'].values())
+    for row in rows:
+        if matches(row):
+            row.update(name=name, version_name=name)
+    # An editor's earlier custom label must not restore the old comparison name.
+    library = session.get(f'{project_id}_editor_library')
+    if isinstance(library, dict):
+        stable = str(version.get('generation_id') or version.get('edit_id') or version.get('id') or version_id)
+        library.setdefault('names', {})[stable] = name
+    return name
 
 
 def preview_identity(video_bytes, version, seconds):

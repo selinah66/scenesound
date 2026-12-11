@@ -8,9 +8,10 @@ import streamlit as st
 from audio_playback import play_audio
 from cloud_storage import list_media, load_media, save_audio, update_audio_metadata
 from audio_metadata import version_metadata
-from comparison_state import workspace, remember_version, preview_identity, choose_version, soundtrack_options
+from comparison_state import workspace, remember_version, preview_identity, choose_version, soundtrack_options, rename_version
 from firebase_backend import get_project, _clients
 from media_autosave import autosave_media
+from download_ui import download_file
 from comparison_player.player import render_player
 from scene_preview import PreviewError, create_preview, probe_video_metadata
 
@@ -19,6 +20,22 @@ ROOT = Path(__file__).resolve().parent
 
 def remember_completed(project, result):
     return remember_version(workspace(st.session_state, project["id"]), result)
+
+
+def _commit_version_name(project_id, version_id, widget_key):
+    """Streamlit runs this callback before rebuilding headings and picker labels."""
+    state = st.session_state.get('comparison_workspace') or {}
+    if state.get('project_id') != project_id or version_id not in state.get('versions', {}):
+        return
+    errors = state.setdefault('rename_errors', {})
+    try:
+        name = rename_version(st.session_state, project_id, version_id, st.session_state[widget_key])
+    except ValueError as error:
+        errors[version_id] = str(error)
+        st.session_state[widget_key] = state['versions'][version_id]['name']
+    else:
+        errors.pop(version_id, None)
+        st.session_state[widget_key] = name
 
 
 def save_choice(session, project_id, version):
@@ -161,7 +178,12 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                         st.caption(f"{version['mood']} · {version.get('source', 'saved audio')}")
                         play_audio(version)
                         with st.expander(f"Details & name · {letter}"):
-                            version["name"] = st.text_input("Version name", value=version["name"], key=f"version_name_{i}", max_chars=100)
+                            name_key = f'version_name_{project["id"]}_{i}'
+                            st.session_state.setdefault(name_key, version['name'])
+                            st.text_input('Version name', key=name_key, max_chars=100,
+                                on_change=_commit_version_name, args=(project['id'], i, name_key))
+                            if error := state.get('rename_errors', {}).get(i):
+                                st.error(error)
                             st.write(version.get("prompt") or "No saved prompt for this audio.")
                             if version.get("parent_version_id"):
                                 st.caption(f"Revised from: {version['parent_version_id']}")
@@ -219,8 +241,10 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
             choose_version(state, favorite)
             winner = versions[favorite]
             st.success(f"Selected: {winner['name']}")
-            st.download_button("Download selected soundtrack", winner["data"],
-                file_name=winner["filename"], mime=winner["mime"], key="comparison_download")
+            download_file(st, 'Download selected soundtrack', winner['data'],
+                file_name=winner['filename'], mime=winner['mime'],
+                key='comparison_download', identity=(project['id'], favorite),
+                suggested_name=winner.get('name') or winner.get('version_name'))
             choice_signature = (favorite, winner['name'])
             if st.session_state.get('firebase_session') and state.get('saved_choice_signature') != choice_signature:
                 failed = state.get('failed_choice_signature') == choice_signature
@@ -239,8 +263,9 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
                         st.button('Retry saving selection', key='comparison_retry_choice')
             letter = next(letter for letter, i in labels.items() if i == favorite)
             if letter in previews:
-                st.download_button("Download selected video preview", previews[letter],
-                    file_name="scenesound_selected_preview.mp4", mime="video/mp4")
+                download_file(st, 'Download selected video preview', previews[letter],
+                    file_name='scenesound_selected_preview.mp4', mime='video/mp4',
+                    key='download_comparison_video', identity=(project['id'], favorite))
                 if st.session_state.get('firebase_session'):
                     autosave_media(project, {'data': previews[letter], 'filename': 'scenesound_selected_preview.mp4',
                         'mime': 'video/mp4', 'prompt': winner.get('prompt', ''), 'source': 'selected_preview'},

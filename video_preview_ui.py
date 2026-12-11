@@ -5,6 +5,7 @@ import math
 import streamlit as st
 
 from media_autosave import autosave_media
+from download_ui import download_file
 from scene_preview import PreviewError, probe_video_metadata
 from firebase_backend import BackendError
 from google.api_core.exceptions import GoogleAPICallError
@@ -113,9 +114,9 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
         preview_bytes = st.session_state[state_key]["data"]
         st.video(preview_bytes, format="video/mp4")
         filename = f"scenesound_{source}_preview.mp4"
-        st.download_button(
-            "Download final video", data=preview_bytes,
-            file_name=filename, mime="video/mp4", key=f"download_{source}_preview",
+        download_file(
+            st, 'Download final video', preview_bytes,
+            file_name=filename, mime='video/mp4', key=f'download_{source}_preview', identity=project['id'],
         )
         if not st.session_state[state_key].get("cached"):
             autosave_media(project, {'data': preview_bytes, 'filename': filename,

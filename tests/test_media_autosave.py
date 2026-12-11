@@ -44,6 +44,41 @@ class AutosaveTests(TestCase):
         self.backend.save_audio.assert_called_once()
         self.backend.update_audio_metadata.assert_called_once_with('verified','p','saved-a',{'version_name':'Quiet ending'})
 
+    def test_renaming_back_to_an_earlier_name_writes_latest_metadata(self):
+        self.record['name'] = 'Version A'
+        ensure_saved(self.state, 'p', self.record)
+        self.record['name'] = 'Reflective piano'
+        ensure_saved(self.state, 'p', self.record)
+        self.record['name'] = 'Version A'
+        ensure_saved(self.state, 'p', self.record)
+        ensure_saved(self.state, 'p', self.record)
+        self.assertEqual(self.backend.update_audio_metadata.call_count, 2)
+        self.assertEqual(self.backend.update_audio_metadata.call_args.args[-1], {'version_name': 'Version A'})
+        self.backend.save_audio.assert_called_once()
+
+    def test_uploader_rerun_does_not_undo_a_saved_rename(self):
+        original = dict(self.record)
+        ensure_saved(self.state, 'p', self.record)
+        self.record['name'] = 'Reflective piano'
+        ensure_saved(self.state, 'p', self.record)
+        ensure_saved(self.state, 'p', original)
+        self.backend.save_audio.assert_called_once()
+        self.backend.update_audio_metadata.assert_called_once()
+
+    def test_failed_rename_still_requires_explicit_retry(self):
+        ensure_saved(self.state, 'p', self.record)
+        self.record['name'] = 'Reflective piano'
+        self.backend.update_audio_metadata.side_effect = RuntimeError('offline')
+        with self.assertRaises(RuntimeError):
+            ensure_saved(self.state, 'p', self.record)
+        with self.assertRaises(ValueError):
+            ensure_saved(self.state, 'p', self.record)
+        self.backend.update_audio_metadata.assert_called_once()
+        self.backend.update_audio_metadata.side_effect = None
+        ensure_saved(self.state, 'p', self.record, retry=True)
+        self.assertEqual(self.backend.update_audio_metadata.call_count, 2)
+        self.backend.save_audio.assert_called_once()
+
     def test_same_file_in_different_project_is_saved_separately(self):
         ensure_saved(self.state,'p',dict(self.record))
         ensure_saved(self.state,'q',dict(self.record))

@@ -14,7 +14,7 @@ MODULES = (
     "test_firebase_backend", "test_audio_metadata", "test_audio_reliability",
     "test_studio_pages", "test_release_backend", "test_backup_rendering",
     "test_home_flow", "test_media_autosave", "test_comparison_duplicates",
-    "test_library_sidebar", "test_revision_workflow",
+    "test_library_sidebar", "test_revision_workflow", "test_download_ui", "test_editor_categories",
 )
 
 

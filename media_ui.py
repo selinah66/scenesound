@@ -5,6 +5,7 @@ import streamlit as st
 from cloud_storage import CloudStorageError, list_media, load_media, save_audio, save_video
 from audio_metadata import version_metadata
 from audio_playback import play_audio
+from download_ui import download_file
 
 
 def _saved():
@@ -116,9 +117,10 @@ def show_saved_media(project):
                     st.write("Revision request:", saved["feedback"])
             else:
                 st.video(saved["data"])
-            st.download_button(
-                "Download file", data=saved["data"], file_name=saved["filename"],
-                mime=saved["mime"], key="download_saved_media",
+            download_file(
+                st, 'Download file', saved['data'], file_name=saved['filename'],
+                mime=saved['mime'], key='download_saved_media', identity=project['id'],
+                suggested_name=saved.get('name') or saved.get('version_name'),
             )
             if saved.get("prompt"):
                 st.text_area("Saved audio prompt", value=saved["prompt"], disabled=True, key=f"saved_prompt_{selected}")
