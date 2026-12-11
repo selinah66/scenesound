@@ -17,7 +17,7 @@ No Gemini key or separate language-model API is required by this runtime. Local 
 
 ## Setup and user flow
 
-Use [release setup](RELEASE_SETUP.md), including configured Firebase and a server-side `STABILITY_API_KEY`. A key alone does not configure accounts, private projects or Storage. Real provider requests need the team's available credits and a positive app allowance.
+Use [release setup](RELEASE_SETUP.md), including configured Firebase and a server-side `STABILITY_API_KEY`. A key alone does not configure accounts, private projects or Storage. Real provider requests need available provider credits and enabled submissions.
 
 1. Sign in and create/open an owned project on Home. Create the prompt on Step 1 and review/edit it on Step 2.
 2. On Generate audio, choose the explicit Generate action. The request includes the submitted prompt, duration, mood/signature and optional revision parent/feedback.
@@ -38,7 +38,7 @@ The app should use generation_jobs rather than calling the adapter directly from
 
 ## Usage and recovery
 
-The default allowance is four generations per user per UTC day across projects. The environment variable `SCENESOUND_DAILY_GENERATION_LIMIT` overrides top-level Streamlit Secrets. Zero blocks new submissions, not retrieval. One active request is allowed per project. These are app counters, not a billing statement.
+Daily generation is unlimited by default. Omit the limit or set it to `"unlimited"` to allow repeated takes. The environment variable `SCENESOUND_DAILY_GENERATION_LIMIT` overrides top-level Streamlit Secrets. Zero blocks new submissions, not retrieval. One active request is allowed per project. These are app counters, not a billing statement.
 
 Confirmed rejection can release the app reservation. Accepted/ambiguous requests continue to count. Unknown acceptance is not automatically retried, because the provider may already be working. An authorized recovery action stops app tracking; it does not cancel provider processing or guarantee a refund. Preserve the provider ID whenever one is known.
 

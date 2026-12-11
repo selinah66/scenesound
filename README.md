@@ -112,7 +112,7 @@ For local development, configure `.streamlit/secrets.toml`. On Streamlit Communi
 | Setting | Location | Purpose |
 | --- | --- | --- |
 | `STABILITY_API_KEY` | Top level | Authenticates provider generation and status requests. |
-| `SCENESOUND_DAILY_GENERATION_LIMIT` | Top level or environment variable | Controls new generations per user per UTC day. The default is four; zero blocks new submissions while retaining retrieval of existing jobs. |
+| `SCENESOUND_DAILY_GENERATION_LIMIT` | Top level or environment variable | Optional. Omit or set to `"unlimited"` for unlimited daily generations. A positive integer sets a cap per user per UTC day. Zero pauses new submissions. |
 | `web_api_key` | Under `[firebase]` | Identifies the Firebase project for account registration and sign-in. |
 | `storage_bucket` | Under `[firebase]` | Names the private media bucket, without a `gs://` prefix. |
 | `service_account_json` | Under `[firebase]` | Supplies server-side Firebase credentials as a JSON string. |
@@ -138,7 +138,7 @@ For deployment, retain the repository-root `app.py` entry point, `requirements.t
 
 TF-IDF is lexical retrieval rather than a neural semantic model. Mood/revision helpers use local rules rather than a separate generative language model. No audio-model training or fine-tuning is performed in this application.
 
-The generation path validates the reviewed request, verifies project ownership, reserves an app allowance and records an attempt before contacting Stable Audio. Status checks reference the existing provider ID. Completed recordings and metadata are saved privately. Preview generation combines existing media and can reuse a matching private preview cache.
+The generation path validates the reviewed request, verifies project ownership, checks any configured daily cap and records an attempt before contacting Stable Audio. Status checks reference the existing provider ID. Completed recordings and metadata are saved privately. Preview generation combines existing media and can reuse a matching private preview cache.
 
 ## Repository structure
 
@@ -180,7 +180,7 @@ python tools/sync_editor_tokens.py
 
 New audio generation can consume provider credits. Playing, downloading, revising prompt text, comparing existing tracks and assembling a video do not submit a new audio generation.
 
-The app allows one active generation per project and uses a per-user daily allowance across projects. Job IDs and attempt state are stored in Firestore so a user can sign back in and reopen the same project to check the same request. An uncertain submission is not automatically repeated. A short status-check lease prevents two sessions from retrieving and saving the same job concurrently.
+The app allows one active generation per project and tracks daily usage across projects. Daily generation is unlimited by default. Job IDs and attempt state are stored in Firestore so a user can sign back in and reopen the same project to check the same request. An uncertain submission is not automatically repeated. A short status-check lease prevents two sessions from retrieving and saving the same job concurrently.
 
 **Forget pending request** stops app tracking. It does not cancel the provider's work or guarantee a refund. A new generation is a separate explicit request. The app's allowance records are operational counters, not a provider billing statement.
 

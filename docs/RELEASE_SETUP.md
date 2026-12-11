@@ -12,7 +12,7 @@ python -m pip install -r requirements.txt
 
 Windows PowerShell: `.venv\Scripts\Activate.ps1`. Install FFmpeg and FFprobe using the machine's package manager. `brew install ffmpeg` supplies the media tools on the team's macOS setup. Verify both commands resolve before rendering media.
 
-Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and replace placeholders privately. The example sets the new-generation allowance to zero for development; use the agreed positive allowance when testing a real generation. Existing hosted secrets should be retained, not overwritten with placeholders.
+Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and replace placeholders privately. The development example sets `SCENESOUND_DAILY_GENERATION_LIMIT` to 0 to pause submissions. For unlimited daily generation, remove the setting or change it to `"unlimited"`. This also applies to a deployment that previously set it to 4. Existing hosted secrets should be retained, not overwritten with placeholders.
 
 Firebase must have Email/Password Authentication, Firestore and the configured private bucket available. The web API key and service account must belong to the intended project. The Python backend verifies identity/ownership and accesses Firestore/Storage server-side; the supplied direct-client rules deny direct access. Do not change rules to public access to troubleshoot missing UI/imports. App-admin profile roles are separate from Firebase/Google Cloud console permissions.
 

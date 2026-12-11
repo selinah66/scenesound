@@ -58,8 +58,12 @@ def generation_controls(project, prompt, duration, signature, *, parent_version_
         revision = job.get("attempt_id", "first")
         widget_key = f"{project_id}_{revision}"
         allowance = user_allowance(session)
-        exhausted = allowance["used"] >= allowance["limit"]
-        st.caption(f"Daily generations: {allowance['used']} of {allowance['limit']} used · resets at 00:00 UTC")
+        limit = allowance["limit"]
+        exhausted = limit is not None and allowance["used"] >= limit
+        if limit is None:
+            st.caption(f"Generations today (UTC): {allowance['used']}")
+        else:
+            st.caption(f"Daily generations: {allowance['used']} of {limit} used · resets at 00:00 UTC")
         validation = validate_prompt(prompt, duration) if prompt is not None else {"valid": False, "errors": [], "warnings": []}
         if prompt is not None:
             for err in validation["errors"]:
