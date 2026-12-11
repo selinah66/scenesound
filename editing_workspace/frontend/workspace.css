@@ -1,4 +1,4 @@
-@import url("tokens.css");
+@import url("../../app/static/tokens.css");
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Michroma&display=swap");
 
 :root {
@@ -164,3 +164,19 @@ dialog .help, .error { margin-top: 7px; }
 .transport{background:#e2e3e8;border:1px solid #343640;border-radius:10px;padding:12px}
 .transport button{color:#11131a;border-color:#343640;min-height:44px}
 .transport input[type=range]{accent-color:#343640}
+
+/* Member 3: discoverable editing controls and in-place comparison. */
+.editor-steps{list-style:none;display:flex;flex-wrap:wrap;gap:12px 24px;margin:0;padding:14px 17px;border-bottom:1px solid var(--line);color:var(--muted)}
+.editor-steps li{display:flex;align-items:center;gap:7px}.editor-steps b{display:grid;place-items:center;background:var(--selection);color:var(--blue-ink);width:24px;height:24px;border-radius:50%}
+.ab-panel{padding:14px;background:var(--surface);border-top:1px solid var(--line)}
+.ab-panel>.help{margin-top:6px}.ab-choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-block:10px}
+.ab-choices>div{min-width:0}.ab-choices select{margin:5px 0 8px}.ab-choices button{width:100%}
+.ab-choices button[aria-pressed=true]{background:var(--blue-ink);color:white;border-color:var(--blue-ink)}
+#export-audio,#export-video{display:block;width:100%;margin:12px 0}#export-video{max-height:220px;background:var(--ink);border-radius:9px}
+#export-link{margin-top:12px;width:100%}.help{line-height:1.6}
+.button,.icon,.bin,.mix-toggle,.tabs button{min-height:44px}.mix-toggle{min-width:36px}.text-button{min-height:36px}
+.timeline-heading .help{flex:1;min-width:160px}.track-controls{gap:6px}.lane{min-height:76px}
+@media(max-width:680px){.ab-panel{padding:12px}.editor-steps{gap:10px;font-size:11px}.assets{grid-template-columns:1fr}.transport{flex-wrap:wrap}.ab-choices{gap:8px}.toolbar .actions{width:100%}.toolbar .actions .button{flex:1}.timeline-heading .help{display:block}.library .help{font-size:12px}}
+
+.transport .primary{color:white}
+@media(max-width:680px){.ruler span:nth-child(even){display:none}}
