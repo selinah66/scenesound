@@ -95,14 +95,14 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
 
         if allow_demo and st.button("Try comparison demo · no credits", key="comparison_demo"):
             try:
-                demo_video = (ROOT / "examples/demo_class.mp4").read_bytes()
+                demo_video = (ROOT / "examples/demo_video.mp4").read_bytes()
                 demos = [(ROOT / f"examples/demo_audio_{label}.m4a").read_bytes() for label in "AB"]
                 for label, data in zip("AB", demos):
                     remember_version(state, {"data": data, "filename": f"demo_audio_{label}.m4a",
                         "name": f"Demo direction {label}", "mime": "audio/mp4", "source": "sample"})
                 state["demo_video"] = demo_video
             except OSError:
-                st.error("Class demo media is missing. Add examples/demo_class.mp4 and the saved A/B audio, or use your own files.")
+                st.error("Example media is missing. Add examples/demo_video.mp4 and the saved A/B audio, or use your own files.")
         if allow_demo:
             st.caption("The demo uses prerecorded audio and adds to your tray without replacing your work.")
 

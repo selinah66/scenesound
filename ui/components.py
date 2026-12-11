@@ -95,11 +95,11 @@ def example_demo(root):
         picture, sound = st.columns(2)
         with picture:
             st.subheader("Prototype 3 sample scene")
-            example_video = root / 'examples/demo_class.mp4'
+            example_video = root / 'examples/demo_video.mp4'
             if example_video.is_file():
                 st.video(str(example_video))
             else:
-                st.info('Add examples/demo_class.mp4 to make the class demo video available.')
+                st.info('Add examples/demo_video.mp4 to make the example video available.')
             st.caption("Use this scene to compare two saved soundtrack directions.")
         with sound:
             st.subheader("Two sound directions")
