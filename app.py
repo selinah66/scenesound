@@ -50,7 +50,7 @@ else:
         st.info('Preparing your workspace…')
         st.page_link(pages['home'], label='Go to Home')
         st.stop()
-    project = require_workspace(home_page=pages['home'])
+    project = require_workspace()
     try:
         initialize(st.session_state, project['id'])
     except BackendError as error:
