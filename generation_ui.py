@@ -75,7 +75,10 @@ def generation_controls(project, prompt, duration, signature, *, parent_version_
                             parent_version_id=parent_version_id, feedback=feedback)
             st.rerun()
 
-        if status == "pending":
+        if status == "pending" and jobs.check_in_progress(job):
+            st.info("Another session is checking this generation. Refresh to see the saved result.")
+            st.button("Refresh job status", key=f"refresh_{widget_key}")
+        elif status == "pending":
             st.info("Your project has a pending generation. You can come back and check this same request.")
             st.caption(f"Submitted prompt ({job['duration']} seconds): {job['prompt']}")
             if st.button("Check generation status", key=f"check_{widget_key}"):

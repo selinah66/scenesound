@@ -15,6 +15,7 @@ from mvp.prompts import validate_prompt
 
 
 ACTIVE = {"submitting", "pending", "uncertain"}
+CHECK_LEASE = timedelta(minutes=5)
 
 
 class JobChanged(BackendError):
@@ -73,7 +74,7 @@ def _write(snapshot, fields):
         if fields.get("charged") is False and job["charged"]:
             batch.update(daily_ref(db, job["owner_id"], job["day"]), {"used": firestore.Increment(-1)})
     try:
-        batch.commit()
+        return batch.commit()[0].update_time
     except (FailedPrecondition, NotFound):
         raise JobChanged("The generation changed in another session. Reload its status.") from None
 
@@ -145,36 +146,58 @@ def submit(session, project_id, expected_time, prompt, duration, signature, api_
         _write(latest, accepted)
 
 
-def check(session, project_id, expected_time, api_key):
-    """Check the reserved provider ID and persist the playable output before completion."""
+def check_in_progress(job):
+    until = job.get("check_until")
+    return until is not None and until > datetime.now(timezone.utc)
+
+
+def _claim_check(session, project_id, expected_time):
     snapshot = _current(session, project_id, expected_time)
     job = snapshot.to_dict() or {}
     if job.get("status") != "pending":
         raise JobChanged("Reload the current generation before checking it.")
+    if check_in_progress(job):
+        raise JobChanged("Another session is checking this generation. Refresh its status shortly.")
+
+    # The same precondition protects both tabs racing on an unclaimed snapshot.
+    # An abandoned lease expires. A replaced checker cannot finalize its old snapshot.
+    written_at = _write(snapshot, {"check_until": datetime.now(timezone.utc) + CHECK_LEASE})
+    claimed = snapshot.reference.get()
+    if claimed.update_time != written_at:
+        raise JobChanged("The generation changed in another session. Reload its status.")
+    return claimed
+
+
+def check(session, project_id, expected_time, api_key):
+    """Reserve a single status check through provider lookup and private media save."""
+    snapshot = _claim_check(session, project_id, expected_time)
+    job = snapshot.to_dict()
     try:
         audio = fetch_audio_result(job["provider_id"], api_key)
-    except StableAudioError as error:
-        if error.status_code == 404:
-            _write(snapshot, {"status": "failed", "message": str(error), "issue": "Provider result unavailable"})
-        elif job.get("issue") != "Status check interrupted":
-            _write(snapshot, {"issue": "Status check interrupted"})
-        raise
-    if audio is None:
-        if job.get("issue"):
-            _write(snapshot, {"issue": ""})
-        return None
-    try:
+        if audio is None:
+            _write(snapshot, {"check_until": None, "issue": ""})
+            return None
         media_id = save_audio(session, project_id, audio, prompt=job["prompt"], duration=job["duration"],
                               metadata=version_metadata(job))
-    except CloudStorageError:
-        if job.get("issue") != "Private audio save interrupted":
-            _write(snapshot, {"issue": "Private audio save interrupted"})
+    except StableAudioError as error:
+        fields = {"check_until": None, "issue": "Status check interrupted"}
+        if error.status_code == 404:
+            fields.update(status="failed", message=str(error), issue="Provider result unavailable")
+        _write(snapshot, fields)
         raise
-    _write(snapshot, {"status": "ready", "media_id": media_id, "issue": ""})
+    except CloudStorageError:
+        _write(snapshot, {"check_until": None, "issue": "Private audio save interrupted"})
+        raise
+    except ValueError:
+        _write(snapshot, {"check_until": None, "issue": "Status check interrupted"})
+        raise
+    _write(snapshot, {"check_until": None, "status": "ready", "media_id": media_id, "issue": ""})
     return audio
 
 
 def can_forget(job):
+    if check_in_progress(job):
+        return False
     if job.get("status") == "submitting":
         # Leave time for the in-flight POST to return its ID. A crashed submitter
         # stays blocked until the user explicitly acknowledges a possible charge.

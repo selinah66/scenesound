@@ -1,4 +1,5 @@
 """Offline routing/state/editor-boundary checks; no Streamlit SDK or API calls."""
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace, ModuleType
 from unittest import TestCase, main
@@ -127,6 +128,17 @@ def app_dependencies(st):
     }
 
 
+@contextmanager
+def routing_modules(dependencies):
+    # Each renderer imports the current fake Streamlit at module load time.
+    # Unittest discovery may already have imported the package before this test.
+    with patch.dict(sys.modules, dependencies):
+        for name in tuple(sys.modules):
+            if name == 'studio_pages' or name.startswith('studio_pages.'):
+                del sys.modules[name]
+        yield
+
+
 class RoutingTests(TestCase):
     def test_navigation_does_not_assign_button_or_upload_widget_values(self):
         class GuardedState(dict):
@@ -137,14 +149,14 @@ class RoutingTests(TestCase):
         st = FakeStreamlit()
         st.session_state = GuardedState({**st.session_state, 'comparison_demo': False,
                                         'comparison_uploads': [], 'comparison_length_clip': 10})
-        with patch.dict(sys.modules, app_dependencies(st)):
+        with routing_modules(app_dependencies(st)):
             runpy.run_path(str(ROOT / 'app.py'))
         self.assertEqual(st.session_state['comparison_length_clip'], 10)
 
     def test_main_flow_and_optional_pages_only_run_their_active_content(self):
         st = FakeStreamlit()
         deps = app_dependencies(st)
-        with patch.dict(sys.modules, deps):
+        with routing_modules(deps):
             for route in ('home', 'scene', 'generate', 'preview', 'edit', 'compare'):
                 st.route = route
                 runpy.run_path(str(ROOT / 'app.py'))
@@ -166,7 +178,7 @@ class RoutingTests(TestCase):
         set_video(st.session_state, 'project', b'footage', 'my-scene.mp4')
         set_prompt(st.session_state, 'project', 'Reviewed piano prompt')
         deps = app_dependencies(st)
-        with patch.dict(sys.modules, deps):
+        with routing_modules(deps):
             for route in ('generate', 'edit', 'compare', 'scene'):
                 st.route = route
                 runpy.run_path(str(ROOT / 'app.py'))
@@ -178,7 +190,7 @@ class RoutingTests(TestCase):
     def test_scene_form_applies_settings_and_scrolls_only_on_submit(self):
         st = FakeStreamlit()
         deps = app_dependencies(st)
-        with patch.dict(sys.modules, deps):
+        with routing_modules(deps):
             runpy.run_path(str(ROOT / 'app.py'))
             st.session_state['project_brief_scene'] = 'Forest in morning mist'
             st.session_state['project_brief_duration'] = 20
@@ -196,7 +208,7 @@ class RoutingTests(TestCase):
         st = FakeStreamlit()
         deps = app_dependencies(st)
         deps['firebase_ui'].require_workspace.side_effect = PermissionError('signed out')
-        with patch.dict(sys.modules, deps), self.assertRaises(PermissionError):
+        with routing_modules(deps), self.assertRaises(PermissionError):
             runpy.run_path(str(ROOT / 'app.py'))
         deps['editing_workspace'].show_sound_workspace.assert_not_called()
         deps['generation_ui'].generation_controls.assert_not_called()
