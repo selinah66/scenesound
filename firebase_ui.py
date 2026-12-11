@@ -66,9 +66,19 @@ def _login_form(slot):
     # A single replaceable slot prevents the previous form lingering beside the
     # next screen while Firebase is working. Keep message positions stable too.
     with slot.container():
-        st.subheader("Sign in to SceneSound")
-        st.caption("Open your projects and start shaping the sound of your scene.")
-        mode = st.radio('Account access', ['Sign in', 'Create account'], horizontal=True, key='account_mode')
+        mode = st.radio(
+            "Account access", ["Sign in", "Create account"],
+            horizontal=True, key="account_mode",
+        )
+        creating = mode == "Create account"
+        st.subheader("Create your SceneSound account" if creating else "Sign in to SceneSound")
+        st.caption(
+            "Use at least 8 characters for your password. "
+            "Already have an account? Choose Sign in."
+            if mode == "Create account"
+            else "Welcome back! Sign in to open your projects. "
+                "New to SceneSound? Choose Create account."
+        )
         notice_slot = st.empty()
         notice = st.session_state.pop("account_notice", None)
         if notice:
@@ -83,12 +93,11 @@ def _login_form(slot):
             password = st.text_input("Password", type="password", key="account_password")
             confirm = st.text_input('Confirm password', type='password') if mode == 'Create account' else None
             submitted = st.form_submit_button(mode, type="primary")
-        st.caption('New to SceneSound? Choose Create account. Use at least 8 characters for your password.')
     if submitted:
         slot.empty()
         try:
             with slot.container():
-                with st.spinner("Signing in…"):
+                with st.spinner("Creating your account…" if creating else "Signing in…"):
                     if mode == 'Create account' and password != confirm:
                         raise BackendError('The passwords do not match.')
                     session = sign_up(email, password, name) if mode == 'Create account' else sign_in(email, password)
@@ -96,7 +105,8 @@ def _login_form(slot):
             st.session_state["account_login_error"] = str(error)
         except Exception:
             st.session_state["account_login_error"] = (
-                "Sign-in is unavailable. Check the Firebase setup or try again later."
+                "Account access could not be completed. If you were creating an account, "
+                "try signing in before registering again; your account may already exist."
             )
         else:
             # A new sign-in must never inherit another account's media or widgets.

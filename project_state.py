@@ -23,6 +23,23 @@ HISTORY_FIELDS = {
 BRIEF_FIELDS = {'scene', 'mood', 'custom_mood', 'audio_type', 'duration', 'intensity', 'enhancement_notes', 'prompt', 'chosen_ids', 'video_media_id'}
 ACTIVE_FIELDS = {'active_parent_version_id', 'active_feedback_text', 'active_feedback_struct', 'retained_preferences'}
 
+# Earlier studio_state.py releases omit newer fields such as video_media_id.
+# Supply defaults for absent fields only. Existing/saved values still pass the
+# same validation; database failures must never be treated as an empty project.
+BRIEF_FALLBACKS = {
+    'scene': '', 'mood': 'Tense', 'custom_mood': '',
+    'audio_type': 'Ambience', 'duration': 10, 'intensity': 1,
+    'enhancement_notes': '', 'prompt': None, 'chosen_ids': [],
+    'video_media_id': None,
+}
+
+
+def _brief_defaults():
+    return {
+        key: deepcopy(DEFAULTS.get(key, BRIEF_FALLBACKS[key]))
+        for key in BRIEF_FIELDS
+    }
+
 
 def _plain(value, depth=0):
     if depth > 7:
@@ -49,7 +66,7 @@ def validate_state(data):
     brief = clean.setdefault('brief', {})
     if not isinstance(brief, dict) or set(brief) - BRIEF_FIELDS:
         raise BackendError('Invalid scene settings.')
-    merged = {**{key: deepcopy(DEFAULTS[key]) for key in BRIEF_FIELDS}, **brief}
+    merged = {**_brief_defaults(), **brief}
     limits = {'scene': 10000, 'mood': 80, 'custom_mood': 80, 'enhancement_notes': 5000}
     if any(not isinstance(merged[key], str) or len(merged[key]) > limit for key, limit in limits.items()):
         raise BackendError('Keep scene, mood and extra instructions within their input limits.')
@@ -162,9 +179,10 @@ def save_document(session, project_id, data, expected_version, kind='state'):
 
 def capture(session, project_id):
     state = inputs(session, project_id)
+    defaults = _brief_defaults()
     records = session.get('_studio_version_history', {}).get(project_id, [])
     history = [{key: value for key, value in row.items() if key in HISTORY_FIELDS} for row in records]
-    return validate_state({'brief': {key: state.get(key, deepcopy(DEFAULTS[key])) for key in BRIEF_FIELDS},
+    return validate_state({'brief': {key: state.get(key, defaults[key]) for key in BRIEF_FIELDS},
                            'history': history, 'active': {key: session[key] for key in ACTIVE_FIELDS if key in session}})
 
 
