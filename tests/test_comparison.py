@@ -5,7 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from comparison_state import workspace, remember_version, choose_version, preview_identity
-from prototype3_comparison.player import player_html
+from comparison_player.player import player_html
 
 
 def audio(data=b"audio", **kwargs):
