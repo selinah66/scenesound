@@ -53,6 +53,28 @@
     {isStreamlitMessage: true, type: "streamlit:" + type, ...data}, "*",
   );
 
+  function simplifySelect(select, onlyCurrent = false) {
+    // A sole valid choice is shown as readable text, not an inactive dropdown.
+    let choices = [...select.options].filter(option => !option.disabled && !option.hidden);
+    if (choices.length === 1) select.value = choices[0].value;
+    if (onlyCurrent) choices = choices.filter(option => option.value === select.value);
+    const labels = [...(select.labels || [])];
+    const hidden = choices.length < 2;
+    select.hidden = hidden;
+    labels.forEach(label => {label.hidden = hidden;});
+    let summary = $(select.id + "-single-choice");
+    if (!summary) {
+      summary = document.createElement("p");
+      summary.id = select.id + "-single-choice";
+      summary.className = "help";
+      select.insertAdjacentElement("afterend", summary);
+    }
+    const current = choices.find(option => option.value === select.value);
+    const name = labels[0]?.textContent.trim();
+    summary.textContent = current ? (name ? name + ": " : "") + current.textContent : "";
+    summary.hidden = !hidden || !current;
+  }
+
   function resize() {
     const height = Math.ceil(document.querySelector(".workspace").getBoundingClientRect().height) + 4;
     if (height !== lastHeight) {
@@ -284,6 +306,7 @@
     const choices = [...takes.values()].filter(item => item.track === track.id);
     $("take-count").textContent = choices.length;
     $("move-bin").innerHTML = options(takes.get(track.take).bin);
+    simplifySelect($("move-bin"));
     $("take-history").innerHTML = choices.reverse().map(item =>
       `<button class="button" data-take="${item.id}" aria-pressed="${item.id === track.take}">${escape(item.name)} · ${escape(bins.get(item.bin))}</button>`,
     ).join("");
@@ -495,6 +518,7 @@
     $("edit-name").value = label || "";
     $("name-bin-field").hidden = bin == null;
     $("name-bin").innerHTML = options(bin);
+    simplifySelect($("name-bin"));
     $("name-error").textContent = "";
     openDialog($("name-dialog"));
     $("edit-name").focus();
@@ -581,6 +605,7 @@
     $("add-title").textContent = track ? "Add take to " + track.name : "Add audio layer";
     const candidates = [...media.values()].map(source => `<option value="${escape(source.id)}">${escape(source.name)}</option>`);
     $("add-source").innerHTML = candidates.join("") + '<option value="upload">Upload an audio file</option>';
+    simplifySelect($("add-source"));
     $("add-name").value = "";
     $("audio-file").value = "";
     $("category-field").hidden = Boolean(track);
@@ -610,6 +635,7 @@
     const enabled = format !== "mp4" || picture;
     if (format === "mp4" || !selection()) $("scope").value = "mix";
     $("scope").disabled = format === "mp4" || !selection();
+    simplifySelect($("scope"), $("scope").disabled);
     $("export-note").textContent = !enabled ? "Upload footage before exporting MP4." : (
       format === "mp4" ? "MP4 combines the video with the audible mix." :
         $("scope").value === "clip" ? "The selected clip includes its trim, fades, and volume." :
