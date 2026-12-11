@@ -14,7 +14,7 @@ from studio_state import inputs, set_prompt
 from test_backup_rendering import UI as KeyUI, load
 from test_studio_pages import app_dependencies
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def session(exp=None):

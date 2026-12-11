@@ -134,7 +134,7 @@ def _apply_revision(project, prompt, parent_id, feedback, preferences, notice, p
 
 
 NO_DIRECTION = 'Choose a direction (optional)'
-CUSTOM_DIRECTION = 'My own sound description'
+CUSTOM_DIRECTION = 'Custom'
 
 
 def revision_request(direction, custom_direction='', notes=''):
@@ -151,7 +151,7 @@ def revision_request(direction, custom_direction='', notes=''):
     elif direction in QUICK_SUGGESTIONS:
         parts.append('Make the soundtrack ' + direction.lower().rstrip('.') + '.')
     elif direction not in (None, NO_DIRECTION):
-        raise ValueError('Choose one of the sound directions, or My own sound description.')
+        raise ValueError('Choose a sound direction or Custom.')
     if len(notes) > 1000:
         raise ValueError('Keep additional changes to 1,000 characters or fewer.')
     if notes:

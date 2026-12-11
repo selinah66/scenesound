@@ -1,8 +1,8 @@
-> **Historical checkpoint.** This document records an earlier implementation/handoff. Use [current setup](RELEASE_SETUP.md), the [main README](../README.md) and [documentation index](README.md) for the integrated final app. Historical test reports below are not current acceptance evidence.
+> **Historical checkpoint.** This document records an earlier implementation/handoff. Use [current setup](../docs/RELEASE_SETUP.md), the [main README](../README.md) and [documentation index](../README.md) for the integrated final app. Historical test reports below are not current acceptance evidence.
 
 # Member 5 · Generation, usage and preview handoff
 
-The Streamlit entry point is `app.py`. Firebase setup and the owner/admin permission contract are in [Selina's backend handoff](RELEASE_SETUP.md).
+The Streamlit entry point is `app.py`. Firebase setup and the owner/admin permission contract are in [Selina's backend handoff](../docs/RELEASE_SETUP.md).
 
 ## Jamie and Cici · Submitting and revising
 

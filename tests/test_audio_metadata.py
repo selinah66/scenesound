@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from audio_metadata import validate_metadata, version_metadata
 from comparison_state import remember_version, workspace
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class BackendError(RuntimeError):

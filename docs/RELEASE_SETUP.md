@@ -18,7 +18,7 @@ Firebase must have Email/Password Authentication, Firestore and the configured p
 
 ```bash
 python tools/check_project.py
-python check_merge_dependencies.py
+python tests/check_merge_dependencies.py
 python -m streamlit run app.py
 ```
 

@@ -14,7 +14,7 @@ import wave
 from studio_state import inputs, change_field, set_prompt, set_video, clear_video, signature
 import browser_session
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class InputTests(TestCase):

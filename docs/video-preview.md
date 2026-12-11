@@ -7,7 +7,7 @@
 3. Open Video preview settings · volume, fade & original sound to adjust length, soundtrack volume, ending fade or whether to retain original scene audio.
 4. Choose Combine audio + video. Play the combined result and Download final video.
 
-Source footage playback is not the finished mix. The example footage is silent until combined with selected audio. The public Home example already contains a soundtrack. Audio-only downloads retain the source recording; mix controls apply to the rendered video. Edited mixes are deliberately rendered audio versions.
+Source footage playback is not the finished mix. The example footage is silent until combined with selected audio. Home currently plays the same silent examples/demo_video.mp4 footage. A soundtrack becomes audible after combination; static/home-demo.mp4 remains a separate historical combined fixture. Audio-only downloads retain the source recording; mix controls apply to the rendered video. Edited mixes are deliberately rendered audio versions.
 
 ## Technical approach
 

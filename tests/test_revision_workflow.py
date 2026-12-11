@@ -10,7 +10,7 @@ from test_library_sidebar import UI as BaseUI
 from test_studio_pages import app_dependencies
 from studio_state import inputs, set_prompt
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 
 class UI(BaseUI):
     def __init__(self):

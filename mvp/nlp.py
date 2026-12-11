@@ -1,6 +1,4 @@
 """Local retrieval adapted from Class 2 / Class 3 text-feature demos.
-
-See docs/class_code_reference.md for exact notebook sections and adaptations.
 """
 
 import csv
@@ -62,27 +60,32 @@ def retrieve_examples(
     if top_k < 1:
         raise ValueError("top_k must be at least 1.")
 
+    # Only compare references in the requested audio category.
     candidates = [row for row in records if row["audio_type"] == audio_type]
     if not candidates:
         return []
 
-    # Class 2 section 2.4 / Class 3 section 3.1: fit_transform text with TF-IDF.
-    # SceneSound additions: consistent preprocessor, word pairs, audio-type filtering, query transformation, and cosine-similarity ranking.
+    # Represent descriptions using individual words and two-word phrases.
     vectorizer = TfidfVectorizer(
         preprocessor=preprocess_text,
-        lowercase=False,  # preprocess_text already handles lowercasing.
+        lowercase=False,  # The custom preprocessor already lowercases text.
         ngram_range=(1, 2),
         stop_words=None,
+        
     )
+    # Learn the vocabulary and TF-IDF weights from the reference descriptions.
     document_vectors = vectorizer.fit_transform(
         row["description"] for row in candidates
     )
-    # Fit on the reference collection; transform the new query with that same fit.
+    
+    # Represent the user's scene using the same vocabulary and weights.
     query_vector = vectorizer.transform([scene])
+    
+    # Compare the scene with each reference and rank the closest matches first.
     scores = cosine_similarity(query_vector, document_vectors).ravel()
     ranked = sorted(range(len(candidates)), key=lambda i: scores[i], reverse=True)
 
-    # Do not return arbitrary suggestions when nothing overlaps the vocabulary.
+    # Return up to top_k references that share vocabulary with the scene.
     return [
         {**candidates[i], "score": float(scores[i])}
         for i in ranked

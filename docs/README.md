@@ -1,27 +1,27 @@
-# Documentation index
+# SceneSound documentation
 
-The root [README](../README.md) describes the integrated final product. Use the following current guides rather than historical installation/handoff notes.
+The root [README](../README.md) introduces the integrated final product and its repository structure. Use these guides for the current setup, user experience, technical behavior, and verification.
 
 | Document | Purpose |
 | --- | --- |
-| [Latest uploaded ZIP merge](LATEST_ZIP_MERGE.md) | Preserved teammate changes and instructions for this replacement update. |
-| [Playback, comparison and autosave](REVIEWER_UPDATE.md) | Combined reviewer changes, autosave boundaries and browser acceptance checks. |
-| [Home and prompt workflow](HOME_AND_PROMPT_FLOW.md) | Inline onboarding, same-tab login restoration and Step-2 prompt editing. |
-| [Release setup](RELEASE_SETUP.md) | Local launch, private secrets and Streamlit deployment configuration. |
-| [Release verification](RELEASE_VERIFICATION.md) | Offline checks, SDK-dependent tests, emulator tests and honest verification scope. |
-| [Demo checklist](TEAM_DEMO_CHECKLIST.md) | Short real-browser rehearsal and demo fallback preparation. |
-| [Acceptance results](ACCEPTANCE_RESULTS.md) | Fill-in record of actual tester outcomes, device, date and revision. |
-| [Stable Audio](stable_audio.md) | Current durable generation, usage and recovery contracts. |
-| [Video preview](video-preview.md) | Current combine/mix/cache/export behavior. |
-| [Known limitations](KNOWN_LIMITATIONS.md) | Working scope and remaining technical limits. |
-| [Prototype index](PROTOTYPE_INDEX.md) | Fill-in links to the shared MVP and three independently reviewable prototypes. |
-| [Repository review](REPOSITORY_REVIEW.md) | Findings, included edits and optional organization cleanup. |
-| [Design system](design-system.md) | Visual guidance and historical desktop reference; live accessibility testing remains separate. |
-| [Example media and credits](../examples/README.md) | Every supplied example's role, duration and attribution status. |
+| [User flow](USER_FLOW.md) | Sign-in, projects, the three-step studio, optional editing/comparison, autosaving, login restoration, and browser checks. |
+| [Release setup](RELEASE_SETUP.md) | Local installation, private configuration, and Streamlit deployment. |
+| [Release verification](RELEASE_VERIFICATION.md) | Offline checks, broader pytest coverage, emulator setup, and verification limits. |
+| [Demo checklist](TEAM_DEMO_CHECKLIST.md) | Website/phone rehearsal, QR access, and recorded fallback preparation. |
+| [Acceptance results](ACCEPTANCE_RESULTS.md) | Actual tester outcomes, deployed revision, date, and device/browser. |
+| [Stable Audio integration](stable_audio.md) | Prompt submission, durable generation jobs, usage limits, and recovery. |
+| [Video preview and export](video-preview.md) | Audio/video assembly, mix settings, caching, editing, and exports. |
+| [Known limitations](KNOWN_LIMITATIONS.md) | Current scope and remaining technical constraints. |
+| [Prototype index](PROTOTYPE_INDEX.md) | Entry points and immutable links for the shared MVP, three prototypes, and final product. |
+| [Design system](design-system.md) | Visual identity, interface principles, and design review criteria. |
+| [Example media and credits](../examples/README.md) | Example-file roles and available media attribution. |
+| [After-presentation checklist](POST_PRESENTATION_CHECKLIST.md) | Remaining prototype links, actual test evidence, media credits, final captures, and recording links. |
+| [Contributing](../CONTRIBUTING.md) | Team branches, pull requests, code review, and safe collaboration. |
 
-## Historical checkpoints
+## Documentation maintenance
 
-[Member-5 handoff](member-5-handoff.md), [studio pages update](studio-pages.md) and [studio flow update](studio-flow-update.md) preserve earlier implementation decisions and test reports. Their headers now identify them as historical. Their old commands/buttons are not the current user guide. Keep them for traceability or move them to a history folder later with link updates.
+`USER_FLOW.md` replaces `HOME_AND_PROMPT_FLOW.md`, `REVIEWER_UPDATE.md`, and `LIBRARY_AND_SAVE_CLEANUP.md`. Update remaining references before removing those superseded documents.
 
-The `studio-desktop.webp` image documents an older design. The `.png` version is retained pending the team's choice of one format. Do not invent final screenshots, tester passes, prototype links or personal contribution claims.
+Earlier installation notes, handoffs, repository reviews, and ZIP-application instructions may be retained as historical records, but are not required for following the current guides. This index does not depend on those files or assume that they have been moved to a particular archive folder.
 
+The design system's desktop reference is historical. Label final screenshots accurately, complete prototype links with real revisions, and record actual acceptance results without copying older pass counts or exposing credentials.

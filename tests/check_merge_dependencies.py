@@ -3,7 +3,7 @@ import ast
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = {
     'browser_session.py': ['sync_browser_session', 'queue_save', 'queue_clear'],
     'firebase_ui.py': ['show_home_workspace', 'require_workspace'],

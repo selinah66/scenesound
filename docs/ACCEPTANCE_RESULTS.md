@@ -11,7 +11,7 @@
 
 | Scenario | Result (PASS/FAIL/NOT RUN) | Evidence or issue |
 | --- | --- | --- |
-| Public Home, example sound and mobile layout | NOT RUN | FILL IN |
+| Public Home, silent example footage and mobile layout | NOT RUN | FILL IN |
 | Registration and sign-in/logout | NOT RUN | FILL IN |
 | Create/open project and restore saved prompt | NOT RUN | FILL IN |
 | Local sound ideas and editable prompt | NOT RUN | FILL IN |

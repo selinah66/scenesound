@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from test_studio_pages import FakeStreamlit, app_dependencies, routing_modules
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 class Stopped(BaseException):
     pass

@@ -36,7 +36,7 @@ def load_backend():
                     "google.api_core": types.ModuleType("google.api_core"),
                     "google.api_core.exceptions": types.SimpleNamespace(AlreadyExists=AlreadyExists)}
     spec = importlib.util.spec_from_file_location(
-        "backend_offline", Path(__file__).with_name("firebase_backend.py")
+        "backend_offline", Path(__file__).resolve().parents[1] / "firebase_backend.py"
     )
     module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, dependencies):

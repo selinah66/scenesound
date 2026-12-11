@@ -15,7 +15,7 @@ import wave
 from media_audio import AudioError, normalise_audio, cached_audio
 from audio_catalog import audio_records, choose_audio
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def rms(data):

@@ -1,26 +1,34 @@
-# SceneSound documentation
+# Example media and credits
 
-The root [README](../README.md) introduces the integrated final product and its repository structure. Use these guides for the current setup, user experience, technical behavior, and verification.
+These files support different demonstrations. They are not all output from one model request. The saved prompt/generated MP3 document one historical MVP generation; the existing song and its longer preview document a different sample-audio route. A/B media and shortened footage support comparison.
 
-| Document | Purpose |
-| --- | --- |
-| [User flow](USER_FLOW.md) | Sign-in, projects, the three-step studio, optional editing/comparison, autosaving, login restoration, and browser checks. |
-| [Release setup](RELEASE_SETUP.md) | Local installation, private configuration, and Streamlit deployment. |
-| [Release verification](RELEASE_VERIFICATION.md) | Offline checks, broader pytest coverage, emulator setup, and verification limits. |
-| [Demo checklist](TEAM_DEMO_CHECKLIST.md) | Website/phone rehearsal, QR access, and recorded fallback preparation. |
-| [Acceptance results](ACCEPTANCE_RESULTS.md) | Actual tester outcomes, deployed revision, date, and device/browser. |
-| [Stable Audio integration](stable_audio.md) | Prompt submission, durable generation jobs, usage limits, and recovery. |
-| [Video preview and export](video-preview.md) | Audio/video assembly, mix settings, caching, editing, and exports. |
-| [Known limitations](KNOWN_LIMITATIONS.md) | Current scope and remaining technical constraints. |
-| [Prototype index](PROTOTYPE_INDEX.md) | Entry points and immutable links for the shared MVP, three prototypes, and final product. |
-| [Design system](design-system.md) | Visual identity, interface principles, and design review criteria. |
-| [Example media and credits](../examples/README.md) | Example-file roles and available media attribution. |
-| [Contributing](../CONTRIBUTING.md) | Team branches, pull requests, code review, and safe collaboration. |
+Durations below were read from the supplied media with FFprobe during this repository review.
 
-## Documentation maintenance
+| File | Approximate duration | Role/provenance |
+| --- | --- | --- |
+| [scenesound_prompt.txt](scenesound_prompt.txt) | Text | Reviewed tense rainy-alley prompt: 10-second request, selected reference and constraints. |
+| [scenesound_generated.mp3](scenesound_generated.mp3) | 10.03 s | Team-supplied Stable Audio result corresponding to the historical saved prompt; reviewers can play it without a new request. |
+| [scenesound_test.mp3](scenesound_test.mp3) | 363.89 s | Existing music: **Echoes by Scott Buckley**, not output generated from the prompt. Used in local test fixtures as well as historical demo evidence. |
+| [scenesound_test_preview.mp4](scenesound_test_preview.mp4) | 68.07 s | Historical nighttime-footage preview with the sample track, not the 10-second generation. |
+| [preview-demo.mp4](preview-demo.mp4) | 10.00 s | Small synthetic moving-pattern video with audio; used by media integration test fixtures. |
+| [demo_video.mp4](demo_video.mp4) | 10.01 s | Silent example footage loaded by Home, Preview & export, and the comparison demo helper. Original footage source/license: **FILL IN**. |
+| [demo_audio_A.m4a](demo_audio_A.m4a) | 10.00 s | Comparison example A and audio-decoding test fixture. Generation/source details and permission: **FILL IN**. |
+| [demo_audio_B.m4a](demo_audio_B.m4a) | 10.00 s | Comparison example B and audio-decoding test fixture. Generation/source details and permission: **FILL IN**. |
 
-`USER_FLOW.md` replaces `HOME_AND_PROMPT_FLOW.md`, `REVIEWER_UPDATE.md`, and `LIBRARY_AND_SAVE_CLEANUP.md`. Update remaining references before removing those superseded documents.
+## Public assets outside this folder
 
-Earlier installation notes, handoffs, repository reviews, and ZIP-application instructions may be retained as historical records, but are not required for following the current guides. This index does not depend on those files or assume that they have been moved to a particular archive folder.
+- `static/home-demo.mp4`: Retained 10-second combined example containing video and audio, used by an audio regression fixture. The current Home page uses examples/demo_video.mp4 instead. Record its exact audio source/footage credit: **FILL IN**.
+- `static/demo-preview.mp4` and `static/demo-audio.mp3`: retained demo assets; inspect references before removal.
+- `static/feature-wave.png`, `static/feature-filmstrip.jpg` and `static/comparison-scene.jpg`: feature/branding assets. Record original sources/permissions: **FILL IN**.
+- Root `screenshots/*.webp` and `docs/studio-desktop.*`: historical UI evidence, not current browser acceptance.
 
-The design system's desktop reference is historical. Label final screenshots accurately, complete prototype links with real revisions, and record actual acceptance results without copying older pass counts or exposing credentials.
+## Required sample-music credit
+
+The following attribution applies to scenesound_test.mp3 and its use in scenesound_test_preview.mp4. Retain it with redistributed copies containing the song:
+
+Echoes by Scott Buckley | www.scottbuckley.com.au  
+Music promoted by https://www.chosic.com/free-music/all/  
+Creative Commons CC BY 4.0  
+https://creativecommons.org/licenses/by/4.0/
+
+The supplied metadata does not identify the original nighttime-footage source. The team must supply it rather than treating generated audio as permission to redistribute unrelated footage. Do not upload routine user media or project backups into this curated folder.

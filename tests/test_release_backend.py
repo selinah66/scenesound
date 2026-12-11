@@ -13,7 +13,7 @@ from zipfile import ZipFile,ZIP_DEFLATED
 import test_firebase_backend as auth_tests
 from audio_metadata import validate_metadata
 
-ROOT=Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parents[1]
 class BackendError(RuntimeError): pass
 class Conflict(Exception): pass
 
