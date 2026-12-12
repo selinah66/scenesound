@@ -531,6 +531,32 @@ class OwnershipTests(unittest.TestCase):
             with self.assertRaisesRegex(backend.BackendError, "valid email"):
                 backend.send_password_reset_email("not-an-email")
 
+    def test_request_cache_deduplicates_within_render_and_logout_skips_duplicate_revoke(self):
+        project_id = backend.create_project(self.sessions["A"], "Cached Scene")
+        backend.auth.verify_id_token.reset_mock()
+        with backend.request_cache():
+            self.assertEqual(backend.require_user(self.sessions["A"])["uid"], "A")
+            self.assertEqual(backend.get_profile(self.sessions["A"])["display_name"], "A")
+            self.assertEqual(backend.get_project(self.sessions["A"], project_id)["title"], "Cached Scene")
+            self.assertEqual(backend.get_project(self.sessions["A"], project_id)["title"], "Cached Scene")
+            self.assertEqual(backend.auth.verify_id_token.call_count, 1)
+            backend.update_display_name(self.sessions["A"], "Updated A")
+            self.assertEqual(backend.get_profile(self.sessions["A"])["display_name"], "Updated A")
+            self.assertEqual(backend.auth.verify_id_token.call_count, 2)
+
+        # Outside request_cache(), each call verifies fresh.
+        backend.require_user(self.sessions["A"])
+        self.assertEqual(backend.auth.verify_id_token.call_count, 3)
+
+        # Duplicate cookie sign_out (Streamlit _log_out + /auth/logout) revokes tokens only once.
+        backend.auth.create_session_cookie.return_value = "cookie-dup"
+        backend.auth.verify_session_cookie.side_effect = lambda cookie, **kw: self.claims["A"]
+        backend.auth.revoke_refresh_tokens.reset_mock()
+        cookie = backend.create_session_cookie("A", expires_in_seconds=3600)
+        backend.sign_out({"session_cookie": cookie})
+        backend.sign_out({"session_cookie": cookie})
+        backend.auth.revoke_refresh_tokens.assert_called_once_with("A", app="app")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,8 @@
 Keep service credentials on the Streamlit server. Do not expose this module's
 privileged database client to user-selected arbitrary database operations.
 """
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from hashlib import sha256
@@ -30,6 +32,37 @@ LOGIN_MAX_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 60
 LOGIN_LOCKOUT_SECONDS = 300
 VALID_ROLES = {"client", "admin"}
+_REQUEST_CACHE: ContextVar[dict | None] = ContextVar("_REQUEST_CACHE", default=None)
+
+
+def _clear_request_cache():
+    cache = _REQUEST_CACHE.get()
+    if cache is not None:
+        cache["users"].clear()
+        cache["profiles"].clear()
+        cache["projects"].clear()
+
+
+@contextmanager
+def request_cache():
+    """Deduplicate repeated user/profile/project checks within a single page render."""
+    token = _REQUEST_CACHE.set({"users": {}, "profiles": {}, "projects": {}})
+    try:
+        yield
+    finally:
+        _REQUEST_CACHE.reset(token)
+
+
+def _session_cache_key(session):
+    if not isinstance(session, dict):
+        return None
+    cookie = session.get("session_cookie")
+    if isinstance(cookie, str) and cookie:
+        return ("cookie", cookie, session.get("session_token"))
+    token, session_token = session.get("id_token"), session.get("session_token")
+    if isinstance(token, str) and isinstance(session_token, str) and token and session_token:
+        return ("token", token, session_token)
+    return None
 
 
 class EmailNotVerifiedError(BackendError):
@@ -362,6 +395,7 @@ def _check_not_disabled(db, uid):
     profile = snapshot.to_dict() if snapshot.exists else None
     if isinstance(profile, dict) and profile.get("disabled"):
         raise BackendError("This account has been disabled. Contact an administrator.")
+    return profile or {}
 
 
 def _verify_server_session(db, session_token, claims):
@@ -379,6 +413,10 @@ def require_user(session):
     """Verify identity, email verification, and server session before each protected operation."""
     if not isinstance(session, dict):
         raise BackendError("Please sign in.")
+    cache = _REQUEST_CACHE.get()
+    cache_key = _session_cache_key(session) if cache is not None else None
+    if cache is not None and cache_key in cache["users"]:
+        return cache["users"][cache_key]
     session_cookie = session.get("session_cookie")
     if isinstance(session_cookie, str) and session_cookie:
         app, db = _clients()
@@ -393,9 +431,12 @@ def require_user(session):
                 "Verify your email address before accessing your projects.",
                 email=claims.get("email", ""),
             )
-        _check_not_disabled(db, claims["uid"])
+        profile = _check_not_disabled(db, claims["uid"])
         if session.get("session_token") is not None:
             _verify_server_session(db, session.get("session_token"), claims)
+        if cache is not None and cache_key is not None:
+            cache["users"][cache_key] = claims
+            cache["profiles"][claims["uid"]] = profile
         return claims
     token, session_token = session.get("id_token"), session.get("session_token")
     if not isinstance(token, str) or not isinstance(session_token, str) or not token or not session_token:
@@ -411,21 +452,30 @@ def require_user(session):
             email=claims.get("email", ""),
             id_token=token,
         )
-    _check_not_disabled(db, claims["uid"])
+    profile = _check_not_disabled(db, claims["uid"])
     _verify_server_session(db, session_token, claims)
+    if cache is not None and cache_key is not None:
+        cache["users"][cache_key] = claims
+        cache["profiles"][claims["uid"]] = profile
     return claims
 
 
 def sign_out(session):
     """Invalidate this app session on the server; other devices are unaffected."""
+    _clear_request_cache()
     if isinstance(session, dict) and isinstance(session.get("session_token"), str):
         _, db = _clients()
         _session_ref(db, session["session_token"]).delete()
     elif isinstance(session, dict) and isinstance(session.get("session_cookie"), str) and session["session_cookie"]:
         app, db = _clients()
-        _revoked_cookie_ref(db, session["session_cookie"]).set({
-            "revoked_at": datetime.now(timezone.utc),
-        })
+        ref = _revoked_cookie_ref(db, session["session_cookie"])
+        if hasattr(ref, "create"):
+            try:
+                ref.create({"revoked_at": datetime.now(timezone.utc)})
+            except AlreadyExists:
+                return
+        else:
+            ref.set({"revoked_at": datetime.now(timezone.utc)})
         try:
             claims = auth.verify_session_cookie(session["session_cookie"], app=app, check_revoked=False)
             auth.revoke_refresh_tokens(claims["uid"], app=app)
@@ -435,6 +485,9 @@ def sign_out(session):
 
 def get_profile(session):
     claims = require_user(session)
+    cache = _REQUEST_CACHE.get()
+    if cache is not None and claims["uid"] in cache["profiles"]:
+        return {"email": claims.get("email", ""), **cache["profiles"][claims["uid"]]}
     _, db = _clients()
     snapshot = db.collection("profiles").document(claims["uid"]).get()
     return {"email": claims.get("email", ""), **(snapshot.to_dict() or {})}
@@ -449,6 +502,7 @@ def update_display_name(session, display_name):
     db.collection("profiles").document(claims["uid"]).update(
         {"display_name": display_name.strip()}
     )
+    _clear_request_cache()
 
 
 def is_admin(session):
@@ -580,6 +634,7 @@ def set_user_role(session, target_uid, new_role):
         raise BackendError("User account not found.")
     previous_role = (snapshot.to_dict() or {}).get("role", "client")
     ref.update({"role": new_role, "updated_at": firestore.SERVER_TIMESTAMP})
+    _clear_request_cache()
     _write_admin_audit(
         db,
         claims["uid"],
@@ -619,6 +674,7 @@ def set_user_disabled(session, target_uid, disabled):
         for sess in active_sessions:
             db.collection("scenesound_sessions").document(sess.id).delete()
     ref.update({"disabled": disabled, "updated_at": firestore.SERVER_TIMESTAMP})
+    _clear_request_cache()
     _write_admin_audit(
         db,
         claims["uid"],
@@ -681,10 +737,17 @@ def get_project(session, project_id):
     claims = require_user(session)
     if not isinstance(project_id, str) or not project_id or "/" in project_id or len(project_id) > 200:
         raise BackendError("Enter a valid project ID.")
+    cache = _REQUEST_CACHE.get()
+    cache_key = (claims["uid"], project_id) if cache is not None else None
+    if cache is not None and cache_key in cache["projects"]:
+        return dict(cache["projects"][cache_key])
     _, db = _clients()
     snapshot = db.collection("projects").document(project_id).get()
     data = snapshot.to_dict() if snapshot.exists else None
     # Use the same message for missing and someone else's project.
     if not data or data.get("owner_id") != claims["uid"]:
         raise BackendError("Project not found or access denied.")
-    return {"id": snapshot.id, **data}
+    project = {"id": snapshot.id, **data}
+    if cache is not None and cache_key is not None:
+        cache["projects"][cache_key] = dict(project)
+    return project

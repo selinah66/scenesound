@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate Firebase config and print backup/restore commands.")
     parser.add_argument("--check-config", action="store_true", help="Validate firebase.json, rules, and firestore.indexes.json.")
     parser.add_argument("--print-commands", action="store_true", help="Print live deploy, backup schedule, and staging restore commands.")
-    parser.add_argument("--project", default="<PROD_FIREBASE_PROJECT_ID>")
+    parser.add_argument("--project", default="tac459-scenesound")
     parser.add_argument("--staging-project", default="<STAGING_FIREBASE_PROJECT_ID>")
     parser.add_argument("--backup-bucket", default="<YOUR_GCS_BACKUP_BUCKET>")
     args = parser.parse_args(argv)
