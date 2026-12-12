@@ -8,6 +8,7 @@ cookie, this bridge reads that cookie from Streamlit's request context without
 storing credentials in browser sessionStorage.
 """
 import base64
+from collections.abc import Mapping, MutableMapping
 from functools import lru_cache
 import json
 import os
@@ -89,6 +90,39 @@ def _project(value):
     return value if isinstance(value, str) and 1 <= len(value) <= 200 and '/' not in value else None
 
 
+def _query_params_obj(query_params=None):
+    if query_params is not None:
+        return query_params
+    try:
+        import streamlit as st
+        params = getattr(st, 'query_params', None)
+        return params if isinstance(params, Mapping) else None
+    except Exception:
+        return None
+
+
+def query_project(query_params=None):
+    params = _query_params_obj(query_params)
+    if not isinstance(params, Mapping):
+        return None
+    raw = params.get('project')
+    if isinstance(raw, list):
+        raw = raw[0] if raw else None
+    return _project(raw)
+
+
+def set_query_project(project_id, query_params=None):
+    params = _query_params_obj(query_params)
+    if not isinstance(params, MutableMapping):
+        return
+    clean = _project(project_id)
+    if clean:
+        if params.get('project') != clean:
+            params['project'] = clean
+    elif 'project' in params:
+        del params['project']
+
+
 def queue_save(state, session, project_id=None):
     if httponly_cookie_required() or (isinstance(session, dict) and session.get('session_cookie')):
         state.pop(PREFIX + 'command', None)
@@ -125,7 +159,7 @@ def _render(command):
         return _component()(command=command, key=KEY, default=None)
 
 
-def sync_browser_session(state, renderer=None, cookies=None):
+def sync_browser_session(state, renderer=None, cookies=None, query_params=None):
     """Return False until the current read/write/clear is acknowledged."""
     cookie_session = _cookie_session(cookies)
     if (cookie_session is not None
@@ -134,6 +168,9 @@ def sync_browser_session(state, renderer=None, cookies=None):
         state['firebase_session'] = cookie_session
         state[PREFIX + 'cookie_mode'] = True
         state[PREFIX + 'ready'] = True
+        if not state.get('active_project_id'):
+            if project_id := query_project(query_params):
+                state['active_project_id'] = project_id
         return True
     if httponly_cookie_required():
         state[PREFIX + 'cookie_mode'] = True
@@ -167,6 +204,6 @@ def sync_browser_session(state, renderer=None, cookies=None):
             session = _session(record.get('session'))
             if session and not _expired(session):
                 state['firebase_session'] = session
-                if project_id := _project(record.get('project_id')):
+                if project_id := (_project(record.get('project_id')) or query_project(query_params)):
                     state['active_project_id'] = project_id
     return True

@@ -293,4 +293,114 @@ class PreviewWorkerDispatchTests(TestCase):
                     )
         self.assertTrue(ref.delete.called)
 
+    def test_worker_rejection_logs_and_surfaces_http_status_code(self):
+        import os
+        from firebase_backend import BackendError
+        from mvp import preview_cache
+
+        ref = SimpleNamespace(
+            get=Mock(return_value=SimpleNamespace(exists=True, update_time=1, to_dict=lambda: {'lease_id': 'lease-3'})),
+            delete=Mock(),
+            _client=SimpleNamespace(write_option=lambda **kw: kw),
+        )
+        db = SimpleNamespace(
+            collection=lambda name: SimpleNamespace(
+                document=lambda pid: SimpleNamespace(
+                    collection=lambda sub: SimpleNamespace(document=lambda key: ref)
+                )
+            ),
+            transaction=lambda: None,
+            write_option=lambda **kw: kw,
+        )
+        with patch.object(preview_cache, 'get_project', return_value={'owner_id': 'uid-1'}), \
+             patch.object(preview_cache, '_clients', return_value=(None, db)), \
+             patch.object(preview_cache, '_claim', return_value=None), \
+             patch.object(preview_cache.requests, 'post', return_value=SimpleNamespace(status_code=500)), \
+             patch.dict(os.environ, {'SCENESOUND_WORKER_URL': 'https://scenesound-worker.onrender.com', 'WORKER_SHARED_SECRET': 'sec'}):
+            with patch.object(preview_cache, 'uuid4', return_value=SimpleNamespace(hex='lease-3')):
+                with self.assertLogs('mvp.preview_cache', level='WARNING') as logs:
+                    with self.assertRaisesRegex(BackendError, r'HTTP 500'):
+                        preview_cache.build_project_preview(
+                            {'uid': 'uid-1'}, 'proj-1', b'video-bytes', b'audio-bytes', 5.0,
+                            volume=1.0, fade=0.0, keep_original=False, original_volume=1.0,
+                            source='selected',
+                        )
+        self.assertTrue(any('500' in entry for entry in logs.output))
+        self.assertTrue(ref.delete.called)
+
+    def test_worker_service_runs_without_streamlit_installed(self):
+        import base64
+        import importlib
+        import json
+        import os
+        from fastapi import BackgroundTasks
+        import cloud_storage
+        import firebase_backend
+        import worker_service
+
+        lease_snap = SimpleNamespace(
+            exists=True,
+            update_time=1,
+            to_dict=lambda: {'lease_id': 'lease-1', 'owner_id': 'uid-1', 'project_id': 'proj-1'},
+        )
+        preview_ref = SimpleNamespace(get=Mock(return_value=lease_snap), update=Mock())
+        media_ref = SimpleNamespace(create=Mock())
+        blob = SimpleNamespace(upload_from_string=Mock())
+        bucket = SimpleNamespace(blob=Mock(return_value=blob))
+
+        def project_subcollection(name):
+            doc = preview_ref if name == 'preview_cache' else media_ref
+            return SimpleNamespace(document=lambda _id: doc)
+
+        db = SimpleNamespace(
+            collection=lambda _name: SimpleNamespace(
+                document=lambda _pid: SimpleNamespace(collection=project_subcollection)
+            ),
+            write_option=lambda **kw: kw,
+        )
+
+        firebase_backend._clients.cache_clear()
+        try:
+            with patch.dict(sys.modules, {'streamlit': None}), \
+                 patch.dict(os.environ, {
+                     'WORKER_SHARED_SECRET': 'sec',
+                     'FIREBASE_SERVICE_ACCOUNT_JSON': json.dumps({'type': 'service_account'}),
+                     'FIREBASE_STORAGE_BUCKET': 'test-bucket',
+                 }), \
+                 patch.object(firebase_backend.firebase_admin, 'get_app', side_effect=ValueError), \
+                 patch.object(firebase_backend.credentials, 'Certificate', return_value='cred') as cert, \
+                 patch.object(firebase_backend.firebase_admin, 'initialize_app', return_value='app'), \
+                 patch.object(firebase_backend.firestore, 'client', return_value=db), \
+                 patch.object(cloud_storage.storage, 'bucket', return_value=bucket):
+                importlib.reload(worker_service)
+                payload = worker_service.RenderPreviewRequest(
+                    owner_id='uid-1',
+                    project_id='proj-1',
+                    cache_key='cache-1',
+                    lease_id='lease-1',
+                    duration=2.0,
+                    volume=1.0,
+                    fade=0.0,
+                    keep_original=False,
+                    original_volume=1.0,
+                    source='selected',
+                    audio_b64=base64.b64encode(b'audio-bytes').decode('ascii'),
+                    video_b64=base64.b64encode(b'video-bytes').decode('ascii'),
+                )
+                tasks = BackgroundTasks()
+                response = worker_service.render_preview(payload, tasks, x_worker_secret='sec')
+                self.assertEqual(response.status_code, 202)
+                self.assertEqual(len(tasks.tasks), 1)
+
+                with patch.object(worker_service, 'create_preview', return_value=b'combined-mp4'):
+                    worker_service._process_preview(payload)
+
+                cert.assert_called_once_with({'type': 'service_account'})
+                blob.upload_from_string.assert_called_once()
+                media_ref.create.assert_called_once()
+                preview_ref.update.assert_called_once()
+                self.assertIn('media_id', preview_ref.update.call_args.args[0])
+        finally:
+            firebase_backend._clients.cache_clear()
+
 if __name__ == '__main__':main()

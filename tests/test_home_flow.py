@@ -106,6 +106,30 @@ class BrowserRestoreTests(TestCase):
         self.assertTrue(bridge.ready(state))
         renderer.assert_not_called()
 
+    def test_httponly_cookie_reload_restores_project_from_query_params(self):
+        renderer = Mock(side_effect=AssertionError('sessionStorage bridge should not run'))
+        with patch.dict(os.environ, {'SCENESOUND_REQUIRE_HTTPONLY_COOKIE': '1'}):
+            state = {}
+            self.assertTrue(
+                bridge.sync_browser_session(
+                    state,
+                    renderer,
+                    cookies={'scenesound_session': 'cookie-1'},
+                    query_params={'project': 'proj-123'},
+                )
+            )
+            self.assertEqual(state['firebase_session'], {'session_cookie': 'cookie-1'})
+            self.assertEqual(state['active_project_id'], 'proj-123')
+            bad_state = {}
+            bridge.sync_browser_session(
+                bad_state,
+                renderer,
+                cookies={'scenesound_session': 'cookie-1'},
+                query_params={'project': 'bad/path'},
+            )
+            self.assertNotIn('active_project_id', bad_state)
+        renderer.assert_not_called()
+
     def test_require_httponly_cookie_disables_session_storage_bridge(self):
         state = {}
         renderer = Mock(side_effect=AssertionError('sessionStorage bridge should be disabled'))
@@ -114,6 +138,30 @@ class BrowserRestoreTests(TestCase):
             self.assertNotIn('firebase_session', state)
             bridge.queue_save(state, session(), 'p')
             self.assertNotIn('_auth_bridge_command', state)
+        renderer.assert_not_called()
+
+    def test_httponly_cookie_reload_restores_project_from_query_params(self):
+        renderer = Mock(side_effect=AssertionError('sessionStorage bridge should not run'))
+        with patch.dict(os.environ, {'SCENESOUND_REQUIRE_HTTPONLY_COOKIE': '1'}):
+            state = {}
+            self.assertTrue(
+                bridge.sync_browser_session(
+                    state,
+                    renderer,
+                    cookies={'scenesound_session': 'cookie-1'},
+                    query_params={'project': 'proj-123'},
+                )
+            )
+            self.assertEqual(state['firebase_session'], {'session_cookie': 'cookie-1'})
+            self.assertEqual(state['active_project_id'], 'proj-123')
+            bad_state = {}
+            bridge.sync_browser_session(
+                bad_state,
+                renderer,
+                cookies={'scenesound_session': 'cookie-1'},
+                query_params={'project': 'bad/path'},
+            )
+            self.assertNotIn('active_project_id', bad_state)
         renderer.assert_not_called()
 
     def test_logout_clear_prevents_immediate_cookie_rehydration(self):
@@ -135,6 +183,30 @@ class BrowserRestoreTests(TestCase):
             self.assertEqual(state['firebase_session'], {'session_cookie': 'cookie-1'})
             self.assertTrue(bridge.sync_browser_session(state, renderer, cookies={'scenesound_session': 'cookie-2'}))
             self.assertEqual(state['firebase_session'], {'session_cookie': 'cookie-2'})
+        renderer.assert_not_called()
+
+    def test_httponly_cookie_reload_restores_project_from_query_params(self):
+        renderer = Mock(side_effect=AssertionError('sessionStorage bridge should not run'))
+        with patch.dict(os.environ, {'SCENESOUND_REQUIRE_HTTPONLY_COOKIE': '1'}):
+            state = {}
+            self.assertTrue(
+                bridge.sync_browser_session(
+                    state,
+                    renderer,
+                    cookies={'scenesound_session': 'cookie-1'},
+                    query_params={'project': 'proj-123'},
+                )
+            )
+            self.assertEqual(state['firebase_session'], {'session_cookie': 'cookie-1'})
+            self.assertEqual(state['active_project_id'], 'proj-123')
+            bad_state = {}
+            bridge.sync_browser_session(
+                bad_state,
+                renderer,
+                cookies={'scenesound_session': 'cookie-1'},
+                query_params={'project': 'bad/path'},
+            )
+            self.assertNotIn('active_project_id', bad_state)
         renderer.assert_not_called()
 
 
@@ -373,6 +445,30 @@ class HomeAccountTests(TestCase):
             auth._verified_account()
         self.assertNotIn('firebase_session', ui.session_state)
         self.assertEqual(ui.session_state['_auth_bridge_command']['action'], 'clear')
+
+    def test_cookie_mode_reload_on_studio_page_recovers_query_project_and_redirects_if_missing(self):
+        ui = self.setup_ui(False)
+        ui.query_params = {'project': 'proj-42'}
+        with patch.dict(os.environ, {'SCENESOUND_REQUIRE_HTTPONLY_COOKIE': '1'}):
+            with patch.dict(sys.modules, {'streamlit': ui}):
+                self.assertTrue(bridge.sync_browser_session(ui.session_state, cookies={'scenesound_session': 'cookie-1'}))
+        self.assertEqual(ui.session_state['active_project_id'], 'proj-42')
+
+        auth, backend, deps = account(ui)
+        with patch.dict(os.environ, {'SCENESOUND_REQUIRE_HTTPONLY_COOKIE': '1'}), \
+             patch.dict(sys.modules, deps):
+            project = auth.require_workspace(home_page='home-page')
+        self.assertEqual(project['id'], 'proj-42')
+        self.assertEqual(ui.query_params.get('project'), 'proj-42')
+        backend.get_project.assert_called_once_with({'session_cookie': 'cookie-1'}, 'proj-42')
+
+        # Missing both session project and query param routes back to Home instead of stalling.
+        ui2 = self.setup_ui(True)
+        ui2.query_params = {}
+        auth2, _, deps2 = account(ui2)
+        with patch.dict(sys.modules, deps2), self.assertRaises(Navigate):
+            auth2.require_workspace(home_page='home-page')
+        self.assertEqual(ui2.visited, 'home-page')
 
 
 class PromptFlowTests(TestCase):

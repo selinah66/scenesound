@@ -3,6 +3,7 @@ import base64
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
+import logging
 import os
 import time
 from uuid import uuid4
@@ -14,6 +15,8 @@ import requests
 from cloud_storage import CloudStorageError, load_media, save_video
 from firebase_backend import BackendError, _clients, get_project
 from scene_preview import PreviewError, create_preview
+
+logger = logging.getLogger(__name__)
 
 
 def worker_url():
@@ -71,7 +74,10 @@ def _render_via_worker(session, ref, lease_id, owner_id, project_id, cache_key,
     except requests.RequestException:
         raise BackendError("The preview worker could not be reached. Please try again.") from None
     if response.status_code not in (200, 202):
-        raise BackendError("The preview worker rejected this job. Check worker configuration.")
+        logger.warning("Preview worker rejected job (HTTP %s).", response.status_code)
+        raise BackendError(
+            f"The preview worker rejected this job (HTTP {response.status_code}). Check worker configuration."
+        )
 
     deadline = time.monotonic() + 190
     while time.monotonic() < deadline:

@@ -44,14 +44,13 @@ class EmailNotVerifiedError(BackendError):
 @lru_cache(maxsize=1)
 def _clients():
     # Only a privileged, stateless SDK client is shared. Never cache user login.
-    import streamlit as st
-
     try:
         app = firebase_admin.get_app("scenesound")
     except ValueError:
         try:
             raw_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON")
             if raw_json is None:
+                import streamlit as st
                 raw_json = st.secrets["firebase"]["service_account_json"]
             info = json.loads(raw_json)
             credential = credentials.Certificate(info)

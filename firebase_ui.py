@@ -112,6 +112,12 @@ def _verification_panel():
                 st.rerun()
 
 
+def _sync_query_project(project_id):
+    setter = getattr(browser_session, "set_query_project", None)
+    if callable(setter):
+        setter(project_id)
+
+
 def _cookie_auth_mode():
     checker = getattr(browser_session, "httponly_cookie_required", None)
     if callable(checker) and checker():
@@ -166,6 +172,7 @@ def _log_out():
         st.session_state.clear()
         st.session_state.update(remembered)
         queue_clear(st.session_state)
+        _sync_query_project(None)
         st.session_state["account_notice"] = message
     if cookie_mode:
         _trigger_http_logout()
@@ -460,13 +467,23 @@ def require_workspace(home_page=None):
         st.stop()
     active_id = st.session_state.get('active_project_id')
     if not active_id:
+        reader = getattr(browser_session, 'query_project', None)
+        if callable(reader):
+            if restored_id := reader():
+                st.session_state['active_project_id'] = restored_id
+                active_id = restored_id
+    if not active_id:
         if home_page is not None:
             st.switch_page(home_page)
         st.info('Open Home to choose or create a project.')
         st.stop()
     try:
-        return get_project(session, active_id)
+        project = get_project(session, active_id)
+        _sync_query_project(project['id'])
+        return project
     except BackendError as error:
+        st.session_state.pop('active_project_id', None)
+        _sync_query_project(None)
         st.error(str(error))
     except Exception:
         st.error('This project could not be verified. Retry, or choose a project on Home.')
