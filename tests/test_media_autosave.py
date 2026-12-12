@@ -218,4 +218,79 @@ class EditorAutosaveTests(TestCase):
         self.assertTrue(ui.session_state['edited_audio_versions'][-1]['data'])
         self.assertNotIn('id',ui.session_state['edited_audio_versions'][-1])
 
+
+class PreviewWorkerDispatchTests(TestCase):
+    def test_worker_dispatch_passes_video_media_id_and_polls_result(self):
+        import os
+        from mvp import preview_cache
+        from scene_preview import PreviewError
+
+        class FakeSnap:
+            def __init__(self, data, update_time=1):
+                self._data = data
+                self.exists = data is not None
+                self.update_time = update_time
+            def to_dict(self): return dict(self._data) if self._data is not None else None
+
+        snaps = iter([
+            FakeSnap({'lease_id': 'lease-1'}, 1),
+            FakeSnap({'lease_id': 'lease-1'}, 1),
+            FakeSnap({'media_id': 'final-video-id'}, 2),
+        ])
+        ref = SimpleNamespace(
+            get=Mock(side_effect=lambda *a, **kw: next(snaps)),
+            delete=Mock(),
+            _client=SimpleNamespace(write_option=lambda **kw: kw),
+        )
+        db = SimpleNamespace(
+            collection=lambda name: SimpleNamespace(
+                document=lambda pid: SimpleNamespace(
+                    collection=lambda sub: SimpleNamespace(document=lambda key: ref)
+                )
+            ),
+            transaction=lambda: None,
+            write_option=lambda **kw: kw,
+        )
+        with patch.object(preview_cache, 'get_project', return_value={'owner_id': 'uid-1'}), \
+             patch.object(preview_cache, '_clients', return_value=(None, db)), \
+             patch.object(preview_cache, '_claim', return_value=None), \
+             patch.object(preview_cache, 'load_media', return_value={'data': b'worker-mp4'}) as load_media, \
+             patch.object(preview_cache.time, 'sleep'), \
+             patch.object(preview_cache.requests, 'post', return_value=SimpleNamespace(status_code=202)) as post, \
+             patch.dict(os.environ, {'SCENESOUND_WORKER_URL': 'https://scenesound-worker.onrender.com', 'WORKER_SHARED_SECRET': 'sec'}):
+            with patch.object(preview_cache, 'uuid4', return_value=SimpleNamespace(hex='lease-1')):
+                data, cached = preview_cache.build_project_preview(
+                    {'uid': 'uid-1'}, 'proj-1', b'video-bytes', b'audio-bytes', 5.0,
+                    volume=1.0, fade=0.0, keep_original=False, original_volume=1.0,
+                    source='selected', video_media_id='vid-media-1',
+                )
+        self.assertEqual(data, b'worker-mp4')
+        self.assertTrue(cached)
+        self.assertEqual(post.call_args.args[0], 'https://scenesound-worker.onrender.com/render-preview')
+        self.assertEqual(post.call_args.kwargs['headers']['X-Worker-Secret'], 'sec')
+        self.assertEqual(post.call_args.kwargs['json']['video_media_id'], 'vid-media-1')
+        self.assertIsNone(post.call_args.kwargs['json']['video_b64'])
+        load_media.assert_called_once_with({'uid': 'uid-1'}, 'proj-1', 'final-video-id')
+
+        err_snaps = iter([
+            FakeSnap({'lease_id': 'lease-2'}, 1),
+            FakeSnap({'error': 'Worker FFmpeg failed'}, 2),
+        ])
+        ref.get.side_effect = lambda *a, **kw: next(err_snaps)
+        ref.delete.reset_mock()
+        with patch.object(preview_cache, 'get_project', return_value={'owner_id': 'uid-1'}), \
+             patch.object(preview_cache, '_clients', return_value=(None, db)), \
+             patch.object(preview_cache, '_claim', return_value=None), \
+             patch.object(preview_cache.time, 'sleep'), \
+             patch.object(preview_cache.requests, 'post', return_value=SimpleNamespace(status_code=202)), \
+             patch.dict(os.environ, {'SCENESOUND_WORKER_URL': 'https://scenesound-worker.onrender.com', 'WORKER_SHARED_SECRET': 'sec'}):
+            with patch.object(preview_cache, 'uuid4', return_value=SimpleNamespace(hex='lease-2')):
+                with self.assertRaisesRegex(PreviewError, 'Worker FFmpeg failed'):
+                    preview_cache.build_project_preview(
+                        {'uid': 'uid-1'}, 'proj-1', b'video-bytes', b'audio-bytes', 5.0,
+                        volume=1.0, fade=0.0, keep_original=False, original_volume=1.0,
+                        source='selected',
+                    )
+        self.assertTrue(ref.delete.called)
+
 if __name__ == '__main__':main()

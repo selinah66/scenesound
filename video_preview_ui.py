@@ -1,7 +1,11 @@
 """Prototype 3's local FFmpeg preview controls for the shared SceneSound app."""
 from hashlib import sha256
+import gc
 import math
+import os
+import threading
 
+import requests
 import streamlit as st
 
 from media_autosave import autosave_media
@@ -9,7 +13,15 @@ from download_ui import download_file
 from scene_preview import PreviewError, probe_video_metadata
 from firebase_backend import BackendError
 from google.api_core.exceptions import GoogleAPICallError
-from mvp.preview_cache import build_project_preview, preview_key
+from mvp.preview_cache import build_project_preview, preview_key, worker_url
+
+
+def _max_video_mb():
+    raw = os.environ.get("SCENESOUND_MAX_VIDEO_MB", "100")
+    try:
+        return max(5, min(100, int(raw)))
+    except ValueError:
+        return 100
 
 
 def inspect_uploaded_video(video_bytes):
@@ -21,8 +33,9 @@ def inspect_uploaded_video(video_bytes):
     if probe.get("id") != identity:
         probe = {"id": identity, "duration": None, "has_audio": False, "error": None}
         try:
-            if len(video_bytes) > 100 * 1024 * 1024:
-                raise PreviewError("Use a video no larger than 100 MB for this demo.")
+            max_mb = _max_video_mb()
+            if len(video_bytes) > max_mb * 1024 * 1024:
+                raise PreviewError(f"Use a video no larger than {max_mb} MB for this demo.")
             with st.spinner("Reading your uploaded clip…"):
                 probe.update(probe_video_metadata(video_bytes))
             if probe["duration"] < 1:
@@ -40,7 +53,25 @@ def inspect_uploaded_video(video_bytes):
     return probe
 
 
-def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=None, request=None):
+def _warm_worker_once():
+    url = worker_url()
+    if not url or st.session_state.get("_worker_warmed"):
+        return
+    st.session_state["_worker_warmed"] = True
+    threading.Thread(
+        target=lambda: _safe_ping(f"{url}/health"),
+        daemon=True,
+    ).start()
+
+
+def _safe_ping(url):
+    try:
+        requests.get(url, timeout=5)
+    except Exception:
+        pass
+
+
+def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=None, request=None, video_media_id=None):
     """Render a playable/exportable clip only on an explicit local build action."""
     if not video_bytes:
         st.caption("Upload a video or choose Use example video to combine it with this soundtrack.")
@@ -48,6 +79,7 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
     if not video_info or video_info.get("error"):
         st.caption("Resolve the video warning above before building a preview.")
         return
+    _warm_worker_once()
     label = "soundtrack"
     prefix = f"preview_{project['id']}_{source}_{video_info['id'][:12]}"
     maximum = min(30, max(1, math.floor(video_info["duration"])))
@@ -95,14 +127,15 @@ def show_video_preview(video_bytes, audio_bytes, project, source, *, video_info=
     previous = st.session_state.get(state_key)
     # Discard old MVP tuples, or results built from different media/mix settings.
     if not isinstance(previous, dict) or previous.get("identity") != identity:
-        st.session_state.pop(state_key, None)
+        if st.session_state.pop(state_key, None) is not None:
+            gc.collect()
     if st.button("Combine audio + video", key=f"build_{source}_preview"):
         try:
             with st.spinner(f"Preparing your scene with {label}…"):
                 combined, cached = build_project_preview(
                     st.session_state["firebase_session"], project["id"], video_bytes, audio_bytes, length,
                     volume=volume, fade=fade, keep_original=keep_original, original_volume=original_volume,
-                    source=source, prompt=(request or {}).get("prompt", ""),
+                    source=source, prompt=(request or {}).get("prompt", ""), video_media_id=video_media_id,
                 )
             st.session_state[state_key] = {"identity": identity, "data": combined, "cached": cached}
             st.session_state.pop("saved_media_index", None)

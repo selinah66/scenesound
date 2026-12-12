@@ -2,6 +2,10 @@
 set -euo pipefail
 
 export PORT="${PORT:-10000}"
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
+export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
+MAX_UPLOAD_MB="${SCENESOUND_MAX_VIDEO_MB:-25}"
 
 # Generate .streamlit/secrets.toml from Render environment variables unless
 # a Secret File is already mounted at /app/.streamlit/secrets.toml.
@@ -46,13 +50,15 @@ fi
 
 envsubst '${PORT}' < /app/nginx.conf.template > /etc/nginx/conf.d/default.conf
 
-uvicorn auth_gateway:app --host 127.0.0.1 --port 8000 --no-access-log &
+uvicorn auth_gateway:app --host 127.0.0.1 --port 8000 --workers 1 --limit-concurrency 20 --no-access-log &
 AUTH_PID=$!
 
 streamlit run app.py \
   --server.port 8501 \
   --server.address 127.0.0.1 \
   --server.headless true \
+  --server.fileWatcherType none \
+  --server.maxUploadSize "${MAX_UPLOAD_MB}" \
   --browser.gatherUsageStats false &
 STREAMLIT_PID=$!
 

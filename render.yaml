@@ -2,6 +2,7 @@ services:
   - type: web
     name: scenesound
     runtime: docker
+    dockerfilePath: ./Dockerfile
     plan: free
     healthCheckPath: /auth/health
     envVars:
@@ -13,10 +14,36 @@ services:
         value: "1"
       - key: SCENESOUND_DAILY_GENERATION_LIMIT
         value: "0"
+      - key: SCENESOUND_MAX_VIDEO_MB
+        value: "25"
+      - key: SCENESOUND_WORKER_URL
+        fromService:
+          type: web
+          name: scenesound-worker
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: WORKER_SHARED_SECRET
+        fromService:
+          type: web
+          name: scenesound-worker
+          envVarKey: WORKER_SHARED_SECRET
       - key: STABILITY_API_KEY
         sync: false
       - key: FIREBASE_WEB_API_KEY
         sync: false
+      - key: FIREBASE_STORAGE_BUCKET
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+
+  - type: web
+    name: scenesound-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile.worker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: WORKER_SHARED_SECRET
+        generateValue: true
       - key: FIREBASE_STORAGE_BUCKET
         sync: false
       - key: FIREBASE_SERVICE_ACCOUNT_JSON

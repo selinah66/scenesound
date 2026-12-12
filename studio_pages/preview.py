@@ -81,6 +81,6 @@ def render(project, root, pages):
     info = inspect_uploaded_video(state['video'])
     if selected and state['video']:
         st.divider()
-        show_video_preview(state['video'], selected['data'], project, 'selected', video_info=info, request=selected)
+        show_video_preview(state['video'], selected['data'], project, 'selected', video_info=info, request=selected, video_media_id=state.get('video_media_id'))
     elif not state['video']:
         st.info('Upload a video or choose Use example video to build your combined preview.')

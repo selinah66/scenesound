@@ -1,0 +1,21 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    MALLOC_ARENA_MAX=2 \
+    PORT=10000
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements-worker.txt ./
+RUN pip install --no-cache-dir -r requirements-worker.txt
+
+COPY worker_service.py scene_preview.py cloud_storage.py firebase_backend.py audio_metadata.py ./
+
+EXPOSE 10000
+
+CMD ["sh", "-c", "uvicorn worker_service:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1 --limit-concurrency 10 --no-access-log"]

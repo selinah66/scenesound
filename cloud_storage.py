@@ -15,6 +15,7 @@ It validates extensions/MIME labels/size, not complete media codec validity.
 from hashlib import sha256
 import json
 import math
+import os
 from pathlib import PurePosixPath
 import re
 from urllib.parse import quote
@@ -59,12 +60,16 @@ def _context(session, project_id):
 
 
 def _bucket(app):
-    import streamlit as st
-
-    try:
-        name = st.secrets["firebase"]["storage_bucket"].strip()
-    except Exception:
-        raise CloudStorageError("Add storage_bucket inside the existing [firebase] Secrets section.") from None
+    name = os.environ.get("FIREBASE_STORAGE_BUCKET")
+    if name is None:
+        import streamlit as st
+        try:
+            name = st.secrets["firebase"]["storage_bucket"]
+        except Exception:
+            name = None
+    if not isinstance(name, str) or not name.strip():
+        raise CloudStorageError("Add storage_bucket inside the existing [firebase] Secrets section.")
+    name = name.strip()
     if not name or "/" in name or ":" in name or any(char.isspace() for char in name):
         raise CloudStorageError("Use the bucket name only, without gs://, https://, or a file path.")
     try:
@@ -116,8 +121,7 @@ def _validate_record(record, media_id, owner_id, project_id):
     return record
 
 
-def _save(session, project_id, data, filename, mime, prompt, duration, source):
-    owner_id, app, db = _context(session, project_id)
+def _save_for_owner(owner_id, app, db, project_id, data, filename, mime, prompt, duration, source):
     filename, kind, limit = _file_info(filename, mime)
     if not isinstance(data, (bytes, bytearray)) or not data:
         raise CloudStorageError("There is no audio/video data to save.")
@@ -186,6 +190,18 @@ def _save(session, project_id, data, filename, mime, prompt, duration, source):
             "Retry with the same file and details to finish saving."
         ) from None
     return media_id
+
+
+def _save(session, project_id, data, filename, mime, prompt, duration, source):
+    owner_id, app, db = _context(session, project_id)
+    return _save_for_owner(owner_id, app, db, project_id, data, filename, mime, prompt, duration, source)
+
+
+def save_video_for_owner(owner_id, project_id, video_bytes, filename="scenesound_preview.mp4", *,
+                         prompt="", duration=None, source="preview"):
+    """Save a worker-rendered MP4 after ownership and lease verification."""
+    app, db = _clients()
+    return _save_for_owner(owner_id, app, db, project_id, video_bytes, filename, "video/mp4", prompt, duration, source)
 
 
 def save_audio(session, project_id, audio_bytes, filename="scenesound_generated.mp3", *,
@@ -268,9 +284,7 @@ def list_media(session, project_id, *, kind=None, limit=50):
     return records
 
 
-def load_media(session, project_id, media_id):
-    """Recheck project ownership, then return metadata plus the file's data bytes."""
-    owner_id, app, db = _context(session, project_id)
+def _load_media_for_owner(owner_id, app, db, project_id, media_id):
     if not isinstance(media_id, str) or not _ID.fullmatch(media_id):
         raise CloudStorageError("Saved media not found or access denied.")
     try:
@@ -296,3 +310,15 @@ def load_media(session, project_id, media_id):
     if len(data) != record["size_bytes"] or sha256(data).hexdigest() != record["sha256"]:
         raise CloudStorageError("The downloaded file did not match its saved checksum. Try again later.")
     return {**record, "id": media_id, "data": data}
+
+
+def load_media_for_owner(owner_id, project_id, media_id):
+    """Load saved media for a verified owner without requiring an HTTP session dict."""
+    app, db = _clients()
+    return _load_media_for_owner(owner_id, app, db, project_id, media_id)
+
+
+def load_media(session, project_id, media_id):
+    """Recheck project ownership, then return metadata plus the file's data bytes."""
+    owner_id, app, db = _context(session, project_id)
+    return _load_media_for_owner(owner_id, app, db, project_id, media_id)

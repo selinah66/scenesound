@@ -1,15 +1,24 @@
 """Private, project-scoped reuse of FFmpeg outputs, including across fresh sessions."""
+import base64
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
+import os
+import time
 from uuid import uuid4
 
 from firebase_admin import firestore
 from google.api_core.exceptions import GoogleAPICallError
+import requests
 
 from cloud_storage import CloudStorageError, load_media, save_video
 from firebase_backend import BackendError, _clients, get_project
-from scene_preview import create_preview
+from scene_preview import PreviewError, create_preview
+
+
+def worker_url():
+    raw = os.environ.get("SCENESOUND_WORKER_URL", "").strip().rstrip("/")
+    return raw or None
 
 
 def preview_key(video_digest, audio_digest, duration, volume, fade, keep_original, original_volume):
@@ -31,8 +40,63 @@ def _claim(transaction, ref, uid, project_id, lease_id):
     return None
 
 
+def _render_via_worker(session, ref, lease_id, owner_id, project_id, cache_key,
+                       video, audio, duration, *, volume, fade, keep_original,
+                       original_volume, source, prompt, video_media_id=None):
+    url = worker_url()
+    secret = os.environ.get("WORKER_SHARED_SECRET", "")
+    payload = {
+        "owner_id": owner_id,
+        "project_id": project_id,
+        "cache_key": cache_key,
+        "lease_id": lease_id,
+        "duration": float(duration),
+        "volume": float(volume),
+        "fade": float(fade),
+        "keep_original": bool(keep_original),
+        "original_volume": float(original_volume),
+        "source": source,
+        "prompt": prompt,
+        "audio_b64": base64.b64encode(audio).decode("ascii"),
+        "video_media_id": video_media_id,
+        "video_b64": None if video_media_id else base64.b64encode(video).decode("ascii"),
+    }
+    try:
+        response = requests.post(
+            f"{url}/render-preview",
+            json=payload,
+            headers={"X-Worker-Secret": secret},
+            timeout=(15, 75),
+        )
+    except requests.RequestException:
+        raise BackendError("The preview worker could not be reached. Please try again.") from None
+    if response.status_code not in (200, 202):
+        raise BackendError("The preview worker rejected this job. Check worker configuration.")
+
+    deadline = time.monotonic() + 190
+    while time.monotonic() < deadline:
+        time.sleep(1.0)
+        snap = ref.get()
+        current = snap.to_dict() if snap.exists else None
+        if not isinstance(current, dict):
+            raise BackendError("Preview build was interrupted. Try again.")
+        if current.get("media_id"):
+            return load_media(session, project_id, current["media_id"])["data"], True
+        if current.get("error"):
+            try:
+                ref.delete(option=db_guard(ref, snap))
+            except Exception:
+                pass
+            raise PreviewError(current["error"])
+    raise PreviewError("Creating the preview timed out in the worker. Try a shorter clip.")
+
+
+def db_guard(ref, snap):
+    return ref._client.write_option(last_update_time=snap.update_time)
+
+
 def build_project_preview(session, project_id, video, audio, duration, *, volume, fade,
-                          keep_original, original_volume, source, prompt=""):
+                          keep_original, original_volume, source, prompt="", video_media_id=None):
     project = get_project(session, project_id)
     _, db = _clients()
     key = preview_key(sha256(video).hexdigest(), sha256(audio).hexdigest(),
@@ -48,6 +112,13 @@ def build_project_preview(session, project_id, video, audio, duration, *, volume
     guard = db.write_option(last_update_time=reservation.update_time)
     data = None
     try:
+        if worker_url():
+            return _render_via_worker(
+                session, ref, lease_id, project["owner_id"], project_id, key,
+                video, audio, duration, volume=volume, fade=fade,
+                keep_original=keep_original, original_volume=original_volume,
+                source=source, prompt=prompt, video_media_id=video_media_id,
+            )
         data = create_preview(video, audio, duration, soundtrack_volume=volume, fade_out=fade,
                               keep_source_audio=keep_original, source_volume=original_volume)
         media_id = save_video(session, project_id, data, filename=f"scenesound_{source}_preview.mp4",

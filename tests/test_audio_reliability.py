@@ -76,6 +76,26 @@ context.window.WorkspaceAudio.decode(raw.buffer.slice(raw.byteOffset,raw.byteOff
                                     capture_output=True,text=True,timeout=20,check=True)
             self.assertEqual(json.loads(result.stdout)['channels'],2)
 
+    def test_video_preview_stream_copies_h264_and_transcodes_non_h264_fallback(self):
+        from scene_preview import create_preview, probe_video_metadata
+        video = (ROOT/'examples/demo_video.mp4').read_bytes()
+        audio = (ROOT/'examples/scenesound_generated.mp3').read_bytes()
+        combined = create_preview(video, audio, 2.0, fade_out=0.5)
+        info = probe_video_metadata(combined)
+        self.assertTrue(info['has_audio'])
+        self.assertAlmostEqual(info['duration'], 2.0, delta=0.15)
+        with tempfile.TemporaryDirectory() as d:
+            odd_clip = Path(d)/'odd.mp4'
+            subprocess.run(
+                ['ffmpeg','-loglevel','error','-y','-f','lavfi','-i','color=c=black:s=65x65:d=1.5',
+                 '-c:v','mpeg4','-f','mp4',str(odd_clip)],
+                check=True,timeout=20,
+            )
+            transcoded = create_preview(odd_clip.read_bytes(), audio, 1.0)
+            fallback_info = probe_video_metadata(transcoded)
+            self.assertTrue(fallback_info['has_audio'])
+            self.assertAlmostEqual(fallback_info['duration'], 1.0, delta=0.15)
+
 
 class AudioStateTests(unittest.TestCase):
     def test_invalid_html_and_empty_audio_have_clear_errors(self):
