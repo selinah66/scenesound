@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from hashlib import sha256
 import json
+import os
 import secrets
 
 import firebase_admin
@@ -19,6 +20,16 @@ import requests
 
 class BackendError(RuntimeError):
     """A safe message for the demonstration interface."""
+
+
+class LoginRateLimitError(BackendError):
+    """Raised when too many failed sign-in attempts occurred recently."""
+
+
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_WINDOW_SECONDS = 60
+LOGIN_LOCKOUT_SECONDS = 300
+VALID_ROLES = {"client", "admin"}
 
 
 class EmailNotVerifiedError(BackendError):
@@ -39,7 +50,10 @@ def _clients():
         app = firebase_admin.get_app("scenesound")
     except ValueError:
         try:
-            info = json.loads(st.secrets["firebase"]["service_account_json"])
+            raw_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON")
+            if raw_json is None:
+                raw_json = st.secrets["firebase"]["service_account_json"]
+            info = json.loads(raw_json)
             credential = credentials.Certificate(info)
         except Exception:
             raise BackendError("Check the Firebase service-account JSON in Streamlit Secrets.") from None
@@ -60,6 +74,83 @@ def _session_ref(db, session_token):
     return db.collection("scenesound_sessions").document(
         sha256(session_token.encode("utf-8")).hexdigest()
     )
+
+
+def _revoked_cookie_ref(db, session_cookie):
+    return db.collection("revoked_session_cookies").document(
+        sha256(session_cookie.encode("utf-8")).hexdigest()
+    )
+
+
+def _rate_limit_ref(db, kind, identifier):
+    return db.collection("login_rate_limits").document(
+        sha256(f"{kind}:{identifier}".encode("utf-8")).hexdigest()
+    )
+
+
+def _rate_limit_keys(email, client_ip=None):
+    keys = [("email", email.strip().casefold())]
+    if isinstance(client_ip, str) and client_ip.strip():
+        keys.append(("ip", client_ip.strip()))
+    return keys
+
+
+def _as_utc(value):
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def _check_login_rate_limit(db, keys, *, now=None):
+    current = now or datetime.now(timezone.utc)
+    for kind, identifier in keys:
+        snapshot = _rate_limit_ref(db, kind, identifier).get()
+        data = snapshot.to_dict() if snapshot.exists else None
+        if not isinstance(data, dict):
+            continue
+        locked_until = _as_utc(data.get("locked_until"))
+        if locked_until and locked_until > current:
+            wait_seconds = max(1, int((locked_until - current).total_seconds()))
+            wait_minutes = max(1, (wait_seconds + 59) // 60)
+            unit = "minute" if wait_minutes == 1 else "minutes"
+            raise LoginRateLimitError(
+                f"Too many failed login attempts. Please wait {wait_minutes} {unit} and try again."
+            )
+
+
+def _record_login_failure(db, keys, *, now=None):
+    current = now or datetime.now(timezone.utc)
+    for kind, identifier in keys:
+        ref = _rate_limit_ref(db, kind, identifier)
+        snapshot = ref.get()
+        data = snapshot.to_dict() if snapshot.exists else None
+        window_start = _as_utc(data.get("window_start")) if isinstance(data, dict) else None
+        count = data.get("count", 0) if isinstance(data, dict) else 0
+        if (not isinstance(count, int) or window_start is None
+                or (current - window_start).total_seconds() > LOGIN_WINDOW_SECONDS):
+            count = 1
+            window_start = current
+        else:
+            count += 1
+        locked_until = (
+            current + timedelta(seconds=LOGIN_LOCKOUT_SECONDS)
+            if count >= LOGIN_MAX_ATTEMPTS
+            else None
+        )
+        ref.set({
+            "count": count,
+            "window_start": window_start,
+            "locked_until": locked_until,
+            "updated_at": current,
+        })
+
+
+def _clear_login_failures(db, keys):
+    for kind, identifier in keys:
+        if kind == "email":
+            _rate_limit_ref(db, kind, identifier).delete()
 
 
 def _ensure_profile(claims, db, display_name=""):
@@ -122,12 +213,14 @@ def is_email_verified(id_token):
         raise BackendError("Could not read verification status from Firebase.") from None
 
 
-def sign_in(email, password):
+def sign_in(email, password, *, client_ip=None):
     """Verify credentials and email verification with Firebase, then create a revocable app session."""
     if not isinstance(email, str) or not email.strip() or not password:
         raise BackendError("Enter your email and password.")
     api_key = _firebase_api_key()
     app, db = _clients()
+    keys = _rate_limit_keys(email, client_ip)
+    _check_login_rate_limit(db, keys)
     try:
         response = requests.post(
             "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword",
@@ -138,7 +231,9 @@ def sign_in(email, password):
     except requests.RequestException:
         raise BackendError("Could not reach Firebase Authentication. Try again later.") from None
     if response.status_code != 200:
+        _record_login_failure(db, keys)
         raise BackendError("Sign-in failed. Check your credentials and Email/Password configuration.")
+    _clear_login_failures(db, keys)
     try:
         id_token = response.json()["idToken"]
         claims = auth.verify_id_token(id_token, app=app, check_revoked=True)
@@ -150,6 +245,7 @@ def sign_in(email, password):
             email=claims.get("email") or email.strip(),
             id_token=id_token,
         )
+    _check_not_disabled(db, claims["uid"])
     return _create_session(claims, db, id_token=id_token)
 
 
@@ -231,6 +327,13 @@ def sign_up(email, password, display_name=""):
     }
 
 
+def _check_not_disabled(db, uid):
+    snapshot = db.collection("profiles").document(uid).get()
+    profile = snapshot.to_dict() if snapshot.exists else None
+    if isinstance(profile, dict) and profile.get("disabled"):
+        raise BackendError("This account has been disabled. Contact an administrator.")
+
+
 def _verify_server_session(db, session_token, claims):
     if not isinstance(session_token, str) or not session_token:
         raise BackendError("Your session has ended. Please sign in again.")
@@ -249,6 +352,8 @@ def require_user(session):
     session_cookie = session.get("session_cookie")
     if isinstance(session_cookie, str) and session_cookie:
         app, db = _clients()
+        if _revoked_cookie_ref(db, session_cookie).get().exists:
+            raise BackendError("Your session has ended. Please sign in again.")
         try:
             claims = auth.verify_session_cookie(session_cookie, app=app, check_revoked=True)
         except Exception:
@@ -258,6 +363,7 @@ def require_user(session):
                 "Verify your email address before accessing your projects.",
                 email=claims.get("email", ""),
             )
+        _check_not_disabled(db, claims["uid"])
         if session.get("session_token") is not None:
             _verify_server_session(db, session.get("session_token"), claims)
         return claims
@@ -275,6 +381,7 @@ def require_user(session):
             email=claims.get("email", ""),
             id_token=token,
         )
+    _check_not_disabled(db, claims["uid"])
     _verify_server_session(db, session_token, claims)
     return claims
 
@@ -285,7 +392,10 @@ def sign_out(session):
         _, db = _clients()
         _session_ref(db, session["session_token"]).delete()
     elif isinstance(session, dict) and isinstance(session.get("session_cookie"), str) and session["session_cookie"]:
-        app, _ = _clients()
+        app, db = _clients()
+        _revoked_cookie_ref(db, session["session_cookie"]).set({
+            "revoked_at": datetime.now(timezone.utc),
+        })
         try:
             claims = auth.verify_session_cookie(session["session_cookie"], app=app, check_revoked=False)
             auth.revoke_refresh_tokens(claims["uid"], app=app)
@@ -334,6 +444,178 @@ def require_admin(session):
     if not profile or profile.get("role") != "admin":
         raise BackendError("Admin access required.")
     return claims
+
+
+def _validate_target_uid(target_uid):
+    if not isinstance(target_uid, str) or not target_uid.strip() or "/" in target_uid or len(target_uid.strip()) > 200:
+        raise BackendError("Choose a valid user account.")
+    return target_uid.strip()
+
+
+def _write_admin_audit(db, actor_uid, action, target_uid, **details):
+    db.collection("admin_audit_logs").document().set({
+        "actor_uid": actor_uid,
+        "action": action,
+        "target_uid": target_uid,
+        **details,
+        "created_at": firestore.SERVER_TIMESTAMP,
+    })
+
+
+def bootstrap_first_admin(identifier, *, by_uid=False, allow_additional=False):
+    """CLI-only helper to promote the first admin account; never expose in UI."""
+    if not isinstance(identifier, str) or not identifier.strip():
+        raise BackendError("Provide a user email address or UID.")
+    app, db = _clients()
+    existing_admins = list(
+        db.collection("profiles")
+        .where(filter=FieldFilter("role", "==", "admin"))
+        .stream()
+    )
+    if existing_admins and not allow_additional:
+        raise BackendError(
+            "An admin account already exists. Use an existing admin account to manage roles."
+        )
+    try:
+        user = (
+            auth.get_user(identifier.strip(), app=app)
+            if by_uid
+            else auth.get_user_by_email(identifier.strip(), app=app)
+        )
+    except Exception:
+        raise BackendError("No Firebase Authentication user matched that email or UID.") from None
+    if getattr(user, "disabled", False):
+        raise BackendError("Cannot promote a disabled account.")
+    _ensure_profile({"uid": user.uid}, db, getattr(user, "display_name", "") or "")
+    db.collection("profiles").document(user.uid).update({
+        "role": "admin",
+        "disabled": False,
+        "updated_at": firestore.SERVER_TIMESTAMP,
+    })
+    _write_admin_audit(
+        db,
+        "setup_script",
+        "bootstrap_first_admin",
+        user.uid,
+        email=getattr(user, "email", "") or "",
+    )
+    return {"uid": user.uid, "email": getattr(user, "email", "") or "", "role": "admin"}
+
+
+def list_users_for_admin(session, *, limit=100):
+    """Return bounded user profiles for the verified admin dashboard."""
+    require_admin(session)
+    if type(limit) is not int or not 1 <= limit <= 200:
+        raise BackendError("Choose a user listing limit between 1 and 200.")
+    app, db = _clients()
+    profiles_col = db.collection("profiles")
+    query = profiles_col.limit(limit) if hasattr(profiles_col, "limit") else profiles_col
+    snapshots = list(query.stream())
+    users = []
+    for snap in snapshots:
+        data = snap.to_dict() or {}
+        email = ""
+        email_verified = None
+        auth_disabled = False
+        try:
+            record = auth.get_user(snap.id, app=app)
+            email = getattr(record, "email", "") or ""
+            email_verified = getattr(record, "email_verified", None)
+            auth_disabled = bool(getattr(record, "disabled", False))
+        except Exception:
+            pass
+        users.append({
+            "uid": snap.id,
+            "email": email,
+            "display_name": data.get("display_name", ""),
+            "role": data.get("role", "client"),
+            "disabled": bool(data.get("disabled", False) or auth_disabled),
+            "email_verified": email_verified,
+        })
+    return users
+
+
+def set_user_role(session, target_uid, new_role):
+    """Change a user's role between client and admin after verifying admin permissions."""
+    claims = require_admin(session)
+    uid = _validate_target_uid(target_uid)
+    if new_role not in VALID_ROLES:
+        raise BackendError("Choose either 'client' or 'admin' for the role.")
+    if uid == claims["uid"] and new_role != "admin":
+        raise BackendError("Ask another admin before changing your own role.")
+    _, db = _clients()
+    ref = db.collection("profiles").document(uid)
+    snapshot = ref.get()
+    if not snapshot.exists:
+        raise BackendError("User account not found.")
+    previous_role = (snapshot.to_dict() or {}).get("role", "client")
+    ref.update({"role": new_role, "updated_at": firestore.SERVER_TIMESTAMP})
+    _write_admin_audit(
+        db,
+        claims["uid"],
+        "set_role",
+        uid,
+        previous_role=previous_role,
+        new_role=new_role,
+    )
+    return {"uid": uid, "role": new_role}
+
+
+def set_user_disabled(session, target_uid, disabled):
+    """Disable or re-enable a user account in Firebase Auth and Firestore, revoking active sessions."""
+    claims = require_admin(session)
+    uid = _validate_target_uid(target_uid)
+    if not isinstance(disabled, bool):
+        raise BackendError("Specify whether the account should be disabled or enabled.")
+    if uid == claims["uid"] and disabled:
+        raise BackendError("You cannot disable your own admin account.")
+    app, db = _clients()
+    ref = db.collection("profiles").document(uid)
+    snapshot = ref.get()
+    if not snapshot.exists:
+        raise BackendError("User account not found.")
+    try:
+        auth.update_user(uid, disabled=disabled, app=app)
+        if disabled:
+            auth.revoke_refresh_tokens(uid, app=app)
+    except Exception:
+        raise BackendError("Could not update account status in Firebase Authentication.") from None
+    if disabled:
+        active_sessions = (
+            db.collection("scenesound_sessions")
+            .where(filter=FieldFilter("uid", "==", uid))
+            .stream()
+        )
+        for sess in active_sessions:
+            db.collection("scenesound_sessions").document(sess.id).delete()
+    ref.update({"disabled": disabled, "updated_at": firestore.SERVER_TIMESTAMP})
+    _write_admin_audit(
+        db,
+        claims["uid"],
+        "disable_account" if disabled else "enable_account",
+        uid,
+        disabled=disabled,
+    )
+    return {"uid": uid, "disabled": disabled}
+
+
+def list_admin_audit_logs(session, *, limit=25):
+    """Return recent admin actions for accountability."""
+    require_admin(session)
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise BackendError("Choose an audit log limit between 1 and 100.")
+    _, db = _clients()
+    col = db.collection("admin_audit_logs")
+    if hasattr(col, "order_by"):
+        query = col.order_by("created_at", direction=firestore.Query.DESCENDING).limit(limit)
+    elif hasattr(col, "limit"):
+        query = col.limit(limit)
+    else:
+        query = col
+    return [
+        {"id": snap.id, **(snap.to_dict() or {})}
+        for snap in query.stream()
+    ]
 
 
 def create_project(session, title):

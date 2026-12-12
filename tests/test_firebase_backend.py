@@ -29,6 +29,9 @@ def load_backend():
         verify_session_cookie=Mock(),
         create_session_cookie=Mock(),
         revoke_refresh_tokens=Mock(),
+        get_user=Mock(),
+        get_user_by_email=Mock(),
+        update_user=Mock(),
     )
     firebase.credentials = types.SimpleNamespace(Certificate=Mock())
     firebase.firestore = types.SimpleNamespace(SERVER_TIMESTAMP="server timestamp")
@@ -90,6 +93,12 @@ class Collection:
     def document(self, key=None):
         return Ref(self, key or f"new-{len(self.rows)}")
 
+    def stream(self):
+        return [Snapshot(k, r) for k, r in self.rows.items()]
+
+    def limit(self, count):
+        return types.SimpleNamespace(stream=lambda: [Snapshot(k, r) for k, r in list(self.rows.items())[:count]])
+
     def where(self, *, filter):
         key, operator, value = filter.field_path, filter.op_string, filter.value
         assert operator == "=="
@@ -119,6 +128,15 @@ class OwnershipTests(unittest.TestCase):
         backend.auth.verify_session_cookie.reset_mock(side_effect=True)
         backend.auth.create_session_cookie.reset_mock(side_effect=True)
         backend.auth.revoke_refresh_tokens.reset_mock(side_effect=True)
+        backend.auth.get_user.reset_mock(side_effect=True)
+        backend.auth.get_user_by_email.reset_mock(side_effect=True)
+        backend.auth.update_user.reset_mock(side_effect=True)
+        backend.auth.get_user.side_effect = lambda uid, **kw: types.SimpleNamespace(
+            uid=uid, email=f"{uid}@example.test", email_verified=True, disabled=False, display_name=uid
+        )
+        backend.auth.get_user_by_email.side_effect = lambda email, **kw: types.SimpleNamespace(
+            uid=email.split("@")[0], email=email, email_verified=True, disabled=False, display_name=email.split("@")[0]
+        )
         self.sessions = {}
         for uid in ("A", "B"):
             session = {"id_token": uid, "session_token": "secret-session-" + uid}
@@ -324,6 +342,99 @@ class OwnershipTests(unittest.TestCase):
         self.claims["A"]["email_verified"] = True
         backend.sign_out({"session_cookie": cookie})
         backend.auth.revoke_refresh_tokens.assert_called_with("A", app="app")
+        with self.assertRaisesRegex(backend.BackendError, "session has ended"):
+            backend.require_user({"session_cookie": cookie})
+
+    def test_login_rate_limits_account_after_max_failures_and_resets_on_success(self):
+        st = types.SimpleNamespace(secrets={"firebase": {"web_api_key": "public-project-key"}})
+        backend.requests.post.reset_mock()
+        backend.requests.post.return_value = Mock(status_code=400, json=lambda: {"error": {"message": "INVALID_PASSWORD"}})
+        with patch.dict(sys.modules, {"streamlit": st}):
+            for _ in range(backend.LOGIN_MAX_ATTEMPTS):
+                with self.assertRaisesRegex(backend.BackendError, "Sign-in failed"):
+                    backend.sign_in("A@example.test", "wrong-password")
+            self.assertEqual(backend.requests.post.call_count, backend.LOGIN_MAX_ATTEMPTS)
+            with self.assertRaises(backend.LoginRateLimitError):
+                backend.sign_in("a@example.test", "example-password")
+            self.assertEqual(backend.requests.post.call_count, backend.LOGIN_MAX_ATTEMPTS)
+            # Another account with no shared IP is unaffected.
+            with self.assertRaisesRegex(backend.BackendError, "Sign-in failed"):
+                backend.sign_in("B@example.test", "wrong-password")
+            # A successful login before lockout clears prior failure count.
+            backend.requests.post.return_value = Mock(status_code=200, json=lambda: {"idToken": "B"})
+            session = backend.sign_in("B@example.test", "good-password")
+            self.assertEqual(backend.require_user(session)["uid"], "B")
+            email_ref = backend._rate_limit_ref(self.db, "email", "b@example.test")
+            self.assertFalse(email_ref.get().exists)
+
+    def test_login_rate_limits_by_client_ip_across_accounts(self):
+        st = types.SimpleNamespace(secrets={"firebase": {"web_api_key": "public-project-key"}})
+        backend.requests.post.reset_mock()
+        backend.requests.post.return_value = Mock(status_code=400, json=lambda: {"error": {"message": "INVALID_PASSWORD"}})
+        with patch.dict(sys.modules, {"streamlit": st}):
+            for idx in range(backend.LOGIN_MAX_ATTEMPTS):
+                with self.assertRaisesRegex(backend.BackendError, "Sign-in failed"):
+                    backend.sign_in(f"user{idx}@example.test", "wrong", client_ip="203.0.113.10")
+            self.assertEqual(backend.requests.post.call_count, backend.LOGIN_MAX_ATTEMPTS)
+            with self.assertRaises(backend.LoginRateLimitError):
+                backend.sign_in("fresh@example.test", "good", client_ip="203.0.113.10")
+            self.assertEqual(backend.requests.post.call_count, backend.LOGIN_MAX_ATTEMPTS)
+
+    def test_bootstrap_first_admin_promotes_only_once_by_default(self):
+        result = backend.bootstrap_first_admin("A@example.test")
+        self.assertEqual(result, {"uid": "A", "email": "A@example.test", "role": "admin"})
+        self.assertEqual(self.db.collection("profiles").document("A").get().to_dict()["role"], "admin")
+        logs = list(self.db.collection("admin_audit_logs").stream())
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(logs[0].to_dict()["action"], "bootstrap_first_admin")
+        with self.assertRaisesRegex(backend.BackendError, "already exists"):
+            backend.bootstrap_first_admin("B@example.test")
+
+    def test_admin_can_list_users_and_change_roles_while_clients_are_denied(self):
+        with self.assertRaisesRegex(backend.BackendError, "Admin access required"):
+            backend.list_users_for_admin(self.sessions["A"])
+        with self.assertRaisesRegex(backend.BackendError, "Admin access required"):
+            backend.set_user_role(self.sessions["A"], "B", "admin")
+
+        self.db.collection("profiles").document("A").update({"role": "admin"})
+        users = backend.list_users_for_admin(self.sessions["A"])
+        self.assertEqual({u["uid"] for u in users}, {"A", "B"})
+
+        backend.set_user_role(self.sessions["A"], "B", "admin")
+        self.assertEqual(self.db.collection("profiles").document("B").get().to_dict()["role"], "admin")
+        backend.set_user_role(self.sessions["A"], "B", "client")
+        self.assertEqual(self.db.collection("profiles").document("B").get().to_dict()["role"], "client")
+
+        with self.assertRaisesRegex(backend.BackendError, "own role"):
+            backend.set_user_role(self.sessions["A"], "A", "client")
+        logs = backend.list_admin_audit_logs(self.sessions["A"])
+        self.assertEqual([entry["action"] for entry in logs], ["set_role", "set_role"])
+
+    def test_admin_can_disable_and_reenable_user_and_cannot_disable_self(self):
+        with self.assertRaisesRegex(backend.BackendError, "Admin access required"):
+            backend.set_user_disabled(self.sessions["A"], "B", True)
+
+        self.db.collection("profiles").document("A").update({"role": "admin"})
+        with self.assertRaisesRegex(backend.BackendError, "own admin account"):
+            backend.set_user_disabled(self.sessions["A"], "A", True)
+
+        backend.set_user_disabled(self.sessions["A"], "B", True)
+        backend.auth.update_user.assert_called_with("B", disabled=True, app="app")
+        backend.auth.revoke_refresh_tokens.assert_called_with("B", app="app")
+        with self.assertRaisesRegex(backend.BackendError, "disabled"):
+            backend.require_user(self.sessions["B"])
+
+        backend.requests.post.return_value = Mock(status_code=200, json=lambda: {"idToken": "B"})
+        st = types.SimpleNamespace(secrets={"firebase": {"web_api_key": "public-project-key"}})
+        with patch.dict(sys.modules, {"streamlit": st}):
+            with self.assertRaisesRegex(backend.BackendError, "disabled"):
+                backend.sign_in("B@example.test", "good-password")
+
+        backend.set_user_disabled(self.sessions["A"], "B", False)
+        backend.auth.update_user.assert_called_with("B", disabled=False, app="app")
+        with patch.dict(sys.modules, {"streamlit": st}):
+            session = backend.sign_in("B@example.test", "good-password")
+        self.assertEqual(backend.require_user(session)["uid"], "B")
 
 
 if __name__ == "__main__":

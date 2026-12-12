@@ -120,7 +120,9 @@ def _cookie_auth_mode():
 
 
 def _trigger_http_logout():
-    import streamlit.components.v1 as components
+    components = getattr(getattr(st, "components", None), "v1", None)
+    if components is None:
+        import streamlit.components.v1 as components
 
     st.info("Signing you out…")
     components.html(

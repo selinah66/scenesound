@@ -16,6 +16,7 @@ from browser_session import cookie_name
 from firebase_backend import (
     BackendError,
     EmailNotVerifiedError,
+    LoginRateLimitError,
     create_session_cookie,
     send_verification_email,
     sign_in,
@@ -40,6 +41,20 @@ def _cookie_max_age() -> int:
     except ValueError:
         return DEFAULT_MAX_AGE_SECONDS
     return max(300, min(1209600, seconds))
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first[:128]
+    return request.client.host if request.client and request.client.host else ""
+
+
+def _no_store(response: HTMLResponse | JSONResponse | RedirectResponse):
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _render_auth_page(
@@ -173,37 +188,49 @@ def health() -> dict[str, bool]:
 def login_page(mode: str = "signin", signed_out: str = "") -> HTMLResponse:
     notice = "You have signed out." if signed_out == "1" else ""
     resolved_mode = "signup" if mode == "signup" else "signin"
-    return HTMLResponse(_render_auth_page(mode=resolved_mode, notice=notice))
+    return _no_store(HTMLResponse(_render_auth_page(mode=resolved_mode, notice=notice)))
 
 
 @app.post("/auth/login", response_model=None)
 def login_submit(
+    request: Request,
     email: str = Form(""),
     password: str = Form(""),
 ) -> HTMLResponse | RedirectResponse:
     try:
-        session = sign_in(email, password)
+        session = sign_in(email, password, client_ip=_client_ip(request))
         cookie_value = create_session_cookie(
             session["id_token"],
             expires_in_seconds=_cookie_max_age(),
         )
+    except LoginRateLimitError as error:
+        return _no_store(
+            HTMLResponse(
+                _render_auth_page(mode="signin", error=str(error), email=email.strip()),
+                status_code=429,
+            )
+        )
     except EmailNotVerifiedError as error:
-        return HTMLResponse(
-            _render_auth_page(
-                mode="signin",
-                error=str(error),
-                email=getattr(error, "email", email.strip()),
-                pending_verification={
-                    "email": getattr(error, "email", email.strip()),
-                    "id_token": getattr(error, "id_token", ""),
-                },
-            ),
-            status_code=403,
+        return _no_store(
+            HTMLResponse(
+                _render_auth_page(
+                    mode="signin",
+                    error=str(error),
+                    email=getattr(error, "email", email.strip()),
+                    pending_verification={
+                        "email": getattr(error, "email", email.strip()),
+                        "id_token": getattr(error, "id_token", ""),
+                    },
+                ),
+                status_code=403,
+            )
         )
     except BackendError as error:
-        return HTMLResponse(
-            _render_auth_page(mode="signin", error=str(error), email=email.strip()),
-            status_code=401,
+        return _no_store(
+            HTMLResponse(
+                _render_auth_page(mode="signin", error=str(error), email=email.strip()),
+                status_code=401,
+            )
         )
 
     response = RedirectResponse(url="/", status_code=303)
@@ -216,7 +243,7 @@ def login_submit(
         samesite="lax",
         path="/",
     )
-    return response
+    return _no_store(response)
 
 
 @app.post("/auth/signup", response_model=None)
@@ -332,4 +359,4 @@ def logout(request: Request) -> JSONResponse | RedirectResponse:
         samesite="lax",
         path="/",
     )
-    return response
+    return _no_store(response)

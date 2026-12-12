@@ -127,12 +127,26 @@ class BrowserRestoreTests(TestCase):
             self.assertTrue(bridge.sync_browser_session(state2, cookies={'scenesound_session': 'stale-cookie'}))
             self.assertNotIn('firebase_session', state2)
 
+    def test_httponly_cookie_reload_syncs_cookie_changes_without_session_storage(self):
+        renderer = Mock(side_effect=AssertionError('sessionStorage bridge should not run'))
+        with patch.dict(os.environ, {'SCENESOUND_REQUIRE_HTTPONLY_COOKIE': '1'}):
+            state = {}
+            self.assertTrue(bridge.sync_browser_session(state, renderer, cookies={'scenesound_session': 'cookie-1'}))
+            self.assertEqual(state['firebase_session'], {'session_cookie': 'cookie-1'})
+            self.assertTrue(bridge.sync_browser_session(state, renderer, cookies={'scenesound_session': 'cookie-2'}))
+            self.assertEqual(state['firebase_session'], {'session_cookie': 'cookie-2'})
+        renderer.assert_not_called()
+
 
 class Navigate(BaseException):
     pass
 
 
 class Rerun(BaseException):
+    pass
+
+
+class Stopped(BaseException):
     pass
 
 
@@ -164,6 +178,7 @@ class UI(KeyUI):
         return self.values.get(kw.get('key'), self.values.get(label, kw.get('value', '')))
     def radio(self, *args, **kw): return self.values.get(kw.get('key'), 'Sign in')
     def rerun(self): raise Rerun()
+    def stop(self): raise Stopped()
     def switch_page(self, page): self.visited = page; raise Navigate()
 
 
@@ -277,6 +292,24 @@ class HomeAccountTests(TestCase):
         self.assertNotIn('firebase_session', ui.session_state)
         self.assertNotIn('audio_result', ui.session_state)
         self.assertEqual(ui.session_state['_auth_bridge_command']['action'], 'clear')
+
+    def test_cookie_mode_logout_invokes_http_logout_and_stops(self):
+        ui = self.setup_ui()
+        ui.session_state.update(firebase_session={'session_cookie': 'cookie-abc'}, _auth_bridge_cookie_mode=True)
+        html_mock = Mock()
+        deps_components = SimpleNamespace(v1=SimpleNamespace(html=html_mock))
+        ui.components = deps_components
+        auth, backend, deps = account(ui)
+        deps['streamlit.components'] = deps_components
+        deps['streamlit.components.v1'] = deps_components.v1
+        with patch.dict(os.environ, {'SCENESOUND_REQUIRE_HTTPONLY_COOKIE': '1'}), \
+             patch.dict(sys.modules, deps), \
+             self.assertRaises(Stopped):
+            auth._log_out()
+        backend.sign_out.assert_called_once_with({'session_cookie': 'cookie-abc'})
+        self.assertNotIn('firebase_session', ui.session_state)
+        html_mock.assert_called_once()
+        self.assertIn('/auth/logout', html_mock.call_args.args[0])
 
     def test_signup_stores_pending_verification_without_opening_session(self):
         ui = self.setup_ui(False)

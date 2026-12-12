@@ -128,7 +128,9 @@ def _render(command):
 def sync_browser_session(state, renderer=None, cookies=None):
     """Return False until the current read/write/clear is acknowledged."""
     cookie_session = _cookie_session(cookies)
-    if cookie_session is not None and not state.get('firebase_session') and state.get(PREFIX + 'command', {}).get('action') != 'clear':
+    if (cookie_session is not None
+            and (not state.get('firebase_session') or httponly_cookie_required())
+            and state.get(PREFIX + 'command', {}).get('action') != 'clear'):
         state['firebase_session'] = cookie_session
         state[PREFIX + 'cookie_mode'] = True
         state[PREFIX + 'ready'] = True
