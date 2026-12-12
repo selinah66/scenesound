@@ -66,8 +66,8 @@
 | **FR-4** | Transparent, manually editable prompt construction with validation & exclusion checks | Implemented | `mvp/prompts.py`, `studio_pages/generate.py` |
 | **FR-5** | Durable Stable Audio job submission, polling, recovery, and optional daily quota cap | Implemented | `mvp/generation_jobs.py`, `mvp/generation_usage.py`, `generation_ui.py` |
 | **FR-6** | Iterative revision workflow (quick tags, rule-based feedback parser, preference retention, version history) | Implemented | `mvp/iteration.py`, `mvp/refinement.py`, `studio_pages/revisions.py` |
-| **FR-7** | Existing audio upload (`.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, ≤25 MB) and Project library sidebar | Implemented | `studio_pages/generate.py`, `media_ui.py` |
-| **FR-8** | Video upload (MP4 ≤100 MB), FFmpeg audio-video muxing (1–30s), mix controls, and preview cache | Implemented | `video_preview_ui.py`, `scene_preview.py`, `mvp/preview_cache.py` |
+| **FR-7** | Existing audio upload (`.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, ≤25 MB, up to 30 seconds) and Project library sidebar | Implemented | `studio_pages/generate.py`, `media_ui.py` |
+| **FR-8** | Video upload (MP4 ≤100 MB, 1–30 seconds, up to 4K), FFmpeg audio-video muxing (1–30s), mix controls, and preview cache | Implemented | `video_preview_ui.py`, `scene_preview.py`, `mvp/preview_cache.py` |
 | **FR-9** | Multitrack audio editor with mood bins, **Create version** (WAV), and WAV/MP3/MP4 export | Implemented | `editing_workspace/`, `studio_pages/edit.py` |
 | **FR-10** | Side-by-side comparison of 2–4 soundtracks against shared footage with favorite selection | Implemented | `studio_pages/compare.py`, `comparison_ui.py`, `comparison_player/` |
 | **FR-11** | Customizable download filenames that preserve actual file extensions | Implemented | `download_ui.py` |
