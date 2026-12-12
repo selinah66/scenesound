@@ -223,6 +223,15 @@ class ProjectTests(unittest.TestCase):
         self.cloud.save_audio.assert_called_once()
         self.assertEqual(self.cloud.save_audio.call_args.args[:2],(self.user,restored_id))
 
+    def test_firebase_index_and_backup_ops_config_is_valid(self):
+        from tools import firestore_backup_ops
+        self.assertEqual(firestore_backup_ops.validate_firebase_config(ROOT), [])
+        cmds = firestore_backup_ops.backup_commands('prod-proj', 'staging-proj', 'gs://my-backups')
+        self.assertTrue(any('firestore:indexes' in cmd for cmd in cmds))
+        self.assertTrue(any('backups schedules create' in cmd and '--retention=7d' in cmd for cmd in cmds))
+        self.assertTrue(any('firestore export gs://my-backups/' in cmd for cmd in cmds))
+        self.assertTrue(any('firestore import gs://my-backups/' in cmd and '--project=staging-proj' in cmd for cmd in cmds))
+
 class JobValidationTests(unittest.TestCase):
     def test_invalid_requests_are_rejected_before_reservation_or_provider(self):
         import test_audio_metadata as fixtures

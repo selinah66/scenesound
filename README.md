@@ -4,7 +4,7 @@
 
 TAC 459 · Applied Natural Language Processing and Generative AI · Team capstone
 
-[Open SceneSound](https://scenesound-usc-tac459.streamlit.app/) · [GitHub repository](https://github.com/selinah66/scenesound)
+[Open SceneSound (Render)](https://scenesound-jy4e.onrender.com/) · [GitHub repository](https://github.com/selinah66/scenesound) *(Member 6: confirm final public URL before submission)*
 
 ## About the project
 
@@ -148,20 +148,23 @@ The generation path validates the reviewed request, verifies project ownership, 
 | `studio_pages/` | Home, scene, generation, preview, editor, comparison and revision renderers. |
 | `studio_state.py` | Project-scoped scene inputs separated from temporary widget state. |
 | `mvp/` | Active local NLP, prompting, iteration, generation, quota and preview-cache modules. Its directory name is retained from the shared MVP. |
-| `firebase_backend.py`, `firebase_ui.py` | Accounts, verified server sessions, inline Home project controls and the compact studio sidebar. |
-| `browser_session.py`, `browser_session_frontend/` | Per-tab login restoration with browser command acknowledgement; private operations still use server verification. |
+| `firebase_backend.py`, `firebase_ui.py`, `auth_gateway.py` | Accounts, email verification, password reset, login rate limiting, `HttpOnly` cookie sessions, inline Home project controls and studio sidebar. |
+| `browser_session.py`, `browser_session_frontend/`, `rate_limits.py` | Session/reload restoration (`HttpOnly` cookie + `?project=` query sync or `sessionStorage` bridge) and per-user upload / per-visitor page rate limits. |
 | `cloud_storage.py`, `media_ui.py`, `audio_metadata.py` | Private file persistence, metadata and saved-file opening controls. |
 | `project_state.py`, `project_tools_ui.py`, `project_backup.py` | Saved drafts/history and autosave recovery; backup/import helpers are retained outside the active UI. |
 | `generation_ui.py` | Generation, status, recovery and allowance controls. |
 | `audio_catalog.py`, `audio_playback.py`, `audio_player_frontend/`, `media_audio.py` | Available audio records, high-contrast elapsed-time playback and bounded PCM conversion. |
 | `media_autosave.py` | Completed media autosave, deduplication and explicit retry after a failed save. |
-| `scene_preview.py`, `video_preview_ui.py` | Video inspection, mixing and combined MP4 output. |
+| `scene_preview.py`, `video_preview_ui.py`, `worker_service.py` | Video inspection, mixing, combined MP4 output and dedicated FastAPI FFmpeg preview worker. |
 | `editing_workspace/` | Python editor bridge and complete frontend assets. |
 | `comparison_ui.py`, `comparison_state.py` | Comparison records, selection, naming, playback and exports. |
 | `comparison_player/` | Shared switching-player Python module and its JavaScript asset. |
 | `ui/`, `static/` | Branding, styling, feature assets and public demonstration media. |
 | `data/` | The sound-description CSV used by local retrieval. |
 | `examples/` | Curated prompt, generated-audio, sample-music, footage and comparison examples. |
+| `AGENTS.md`, `CLAUDE.md` | One-page stack, commands, rules and guardrails for AI coding tools. |
+| `render.yaml`, `Dockerfile`, `Dockerfile.worker`, `nginx.conf.template`, `start.sh` | Render web + worker container deployment and Nginx reverse proxy configuration. |
+| `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` | One-page product plan, system/data diagram and dated architectural decisions. |
 | `docs/CONTRIBUTING.md` | Team contribution and pull-request guidance. |
 | `screenshots/`, `docs/` | Historical UI evidence, setup, technical guides and design documentation. |
 | `test_*.py`, `tests/` | Offline unit checks, UI checks and integration tests. |
@@ -223,28 +226,18 @@ Readiness checks inspect required files, Python syntax, page/editor exports, mat
 
 ```bash
 python tools/check_project.py
-python check_merge_dependencies.py
+python tests/check_merge_dependencies.py
 ```
 
-Run the baseline offline release tests from the repository root:
+Run the documented offline regression suite from the repository root:
 
 ```bash
-python -m unittest -q test_firebase_backend.py test_audio_metadata.py test_audio_reliability.py test_studio_pages.py test_release_backend.py
-```
-
-The combined Home/reviewer update adds these offline checks:
-
-```bash
-python -m unittest -q test_backup_rendering.py test_home_flow.py test_media_autosave.py test_comparison_duplicates.py test_library_sidebar.py
+python tools/run_offline_tests.py
 node tools/check_browser_session.js
 node tools/check_audio_player.js
 ```
 
-See [Page-2 revision workflow](docs/PAGE2_REVISION_WORKFLOW.md) for the top import section and visible optional refinement panel.
-
-See [sidebar and save-control cleanup](docs/LIBRARY_AND_SAVE_CLEANUP.md) for the current control placement.
-
-See [reviewer update and browser acceptance](docs/REVIEWER_UPDATE.md) for what saves automatically and the remaining browser checks.
+See [User flow](docs/USER_FLOW.md) for the Step 2 import section, visible optional refinement panel, control placement and remaining browser acceptance checks.
 
 For the broader suite, install development dependencies:
 

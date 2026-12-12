@@ -78,3 +78,7 @@ flowchart LR
 | **Firestore** | `generation_attempts/{attempt_id}` | Audit history of AI generation submissions (`owner_id`, `status`, `charged`) |
 | **Firestore** | `generation_daily_usage/{day}_{uid_hash}` | Per-user daily UTC generation counter (`used`) |
 | **Cloud Storage** | `users/{uid}/projects/{pid}/media/{id}.{ext}` | Private `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.mp4` files |
+
+## Team Inputs & Pending Confirmations *(Placeholders)*
+- **Member 3 (Storage, Uploads & Video Worker Inputs):** `[FILL IN: Confirm whether uploads stay server-proxied through cloud_storage.py or move to direct-to-bucket short-lived signed URLs, and note any MP4/audio constraints.]`
+- **Member 5 (Generation Jobs, Deployment & Operations Inputs):** `[FILL IN: Confirm worker timeout/retry policy, production daily generation limit, error alerting setup, and uptime monitoring.]`

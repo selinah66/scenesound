@@ -58,8 +58,9 @@ SceneSound uses **Google Cloud Firestore (Native mode)** exclusively through its
    - Read optional fields defensively with `.get("field", default)` so older project/user documents keep working without downtime.
    - Enforce field allowlists, types, and lengths in Python (`audio_metadata.py`, `project_state.py`, `firebase_backend.py`)—never persist raw passwords, API keys, or client-supplied `role` / `owner_id`.
 2. **Rules & composite indexes:**
-   - Single-field `where(...)` and `order_by(...)` queries use Firestore's automatic single-field indexes.
-   - If you add a query filtering on one field and sorting/filtering on another, define the composite index in `firestore.indexes.json` and deploy with `firebase deploy --only firestore:indexes`.
+   - All current queries (`projects`, `media`, `profiles`, `scenesound_sessions`, `admin_audit_logs`, `generation_attempts`, `generation_daily_usage`) are single-field `where(...)` or `order_by(...)` queries, which use Firestore's automatic single-field indexes.
+   - [firebase.json](../firebase.json) wires [firestore.rules](../firestore.rules), [firestore.indexes.json](../firestore.indexes.json), and [storage.rules](../storage.rules) together, and `firestore.indexes.json` pre-defines composite indexes for `projects` (`owner_id + created_at`), `media` (`kind + created_at`), and `generation_attempts` (`owner_id + updated_at`, `status + updated_at`).
+   - Validate the config offline or print deploy/backup commands with `python tools/firestore_backup_ops.py`, and deploy with `firebase deploy --only firestore:rules,firestore:indexes,storage`.
    - Keep `firestore.rules` denying all direct client traffic (`allow read, write: if false`).
 3. **Test against the local Firestore emulator before merging:**
    ```bash
@@ -132,5 +133,6 @@ SceneSound supports two layers of backup/restore: **portable project ZIP archive
 
 | Check | Status | Notes |
 | --- | --- | --- |
+| **Offline Firebase config & index validation** (`tools/firestore_backup_ops.py --check-config`, `tests/test_release_backend.py`) | **PASSED (offline)** | Validated `firebase.json`, `firestore.indexes.json` (4 composite index definitions), and deny-all `firestore.rules` / `storage.rules`. |
 | **Offline project ZIP export + restore into separate project ID** (`tests/test_release_backend.py`: `test_export_and_restore_into_separate_test_project`, `test_backup_validates_all_files_before_creating_project`, `test_bad_checksum_is_rejected`, `test_backup_cannot_restore_roles_or_ownership`) | **PASSED (simulated backend)** | Verified `export_project` → `inspect_backup` (SHA-256 + no secrets/roles) → `restore_project` creates a distinct `restored_id` without overwriting the source project, restores workspace state, library bins/names, and media, and blocks cross-user export. |
-| **Live Firebase project ZIP round-trip & `gcloud` Firestore export/import into staging** | **NOT RUN in devcontainer** | Requires live Firebase service-account credentials and `gcloud` CLI; run Section 4A step 2 and 4B steps 1–3 against a staging project and record the commit/date here. |
+| **Live Firebase index deploy, `gcloud` backup schedule & staging restore** | **NOT RUN in devcontainer** | Neither `gcloud`/`firebase` CLI nor live GCP project credentials exist in the devcontainer. Run `python tools/firestore_backup_ops.py --print-commands --project <prod> --staging-project <staging> --backup-bucket <bucket>` in an authenticated shell and record the live result here. |

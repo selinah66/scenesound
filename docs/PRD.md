@@ -4,6 +4,14 @@
 **Application Entry Point:** `app.py` (Streamlit)
 **Document Status:** Aligned to integrated final repository (`feature/member1-faq-prd` from `6e63366`)
 
+## One-Page Plan
+
+- **WHO IT IS FOR:** Student & independent filmmakers, short-form content creators, and audio/video editors who need quick, scene-matched 5–20 second ambience, sound effects, or instrumental beds.
+- **THE PROBLEM:** Creators struggle to source or produce fitting short-scene audio without specialized DAW skills, costly licensing, or opaque text-to-audio guesswork, and lack an integrated way to iterate on takes, edit layers, compare alternatives against footage, and export a combined video preview.
+- **VERSION 1 DOES:** Public Home with FAQ & demo video; verified Email/Password accounts (client & admin roles) and private Firebase projects; local TF-IDF mood suggestions and text reference retrieval; transparent, editable Stable Audio 3 generation with daily quota caps; rule-based conversational revisions and version history; multitrack editor (WAV/MP3/MP4 export); side-by-side comparison of 2–4 versions against uploaded or example MP4 footage.
+- **VERSION 1 SKIPS:** Automatic visual/video-frame audio scoring; public sharing or multi-user live collaboration; native mobile apps; OAuth/social login; payments or subscription billing; audio loops or generations longer than 20s (30s preview cap); UI backup export/import panel.
+- **HOW WE KNOW IT WORKS:** Offline regression checks pass (`tools/run_offline_tests.py`), separate client accounts cannot read each other's projects/media, and real testers complete Sign up → Step 1 prompt → Step 2 generation/upload → Step 3 combined MP4 download on the live deployment (`docs/ACCEPTANCE_RESULTS.md`). `[FILL IN: Team — confirm final implemented scope & live acceptance link]`
+
 > **Verification Legend:** This PRD distinguishes **Implemented** functionality (verified in the current codebase), **Known Limitations** (documented constraints or gaps), **Unverified** functionality (requires live Firebase/FFmpeg/browser acceptance testing), and **Proposed Improvements** (future scope outside the current submission).
 
 ---

@@ -4,9 +4,12 @@ The root [README](../README.md) introduces the integrated final product and its 
 
 | Document | Purpose |
 | --- | --- |
-| [User flow](USER_FLOW.md) | Sign-in, email verification, projects, the three-step studio, optional editing/comparison, autosaving, login restoration, and browser checks. |
-| [Release setup](RELEASE_SETUP.md) | Local installation, private configuration, and Streamlit deployment. |
+| [Product requirements (PRD)](PRD.md) | One-page plan (`Who / Problem / Does / Skips / Works`), functional/non-functional requirements, and AI/NLP design. |
 | [Architecture](ARCHITECTURE.md) | Integrated system diagram, team component map, security flow, and Firestore/Storage data model. |
+| [Architectural decisions](DECISIONS.md) | Chronological trade-offs and why SceneSound chose each core technology. |
+| [AI tool rules (AGENTS.md)](../AGENTS.md) | Stack, commands, rules, and guardrails for AI coding tools (mirrored in [CLAUDE.md](../CLAUDE.md)). |
+| [User flow](USER_FLOW.md) | Sign-in, email verification, projects, the three-step studio, optional editing/comparison, autosaving, login restoration, and browser checks. |
+| [Release setup](RELEASE_SETUP.md) | Local installation, private configuration, and Streamlit/Render deployment. |
 | [Firestore setup, changes & backups](FIRESTORE_SETUP.md) | Firestore initialization, collection schema, rules/index changes, and backup/restore verification. |
 | [HttpOnly + Secure cookie guide](HTTPONLY_COOKIE_AUTH.md) | Why Streamlit Community Cloud uses `sessionStorage` and how to switch to `HttpOnly` + `Secure` cookies behind an HTTPS auth proxy. |
 | [Release verification](RELEASE_VERIFICATION.md) | Offline checks, broader pytest coverage, emulator setup, and verification limits. |
