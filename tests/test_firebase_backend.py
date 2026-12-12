@@ -24,7 +24,12 @@ class FieldFilter:
 
 def load_backend():
     firebase = types.ModuleType("firebase_admin")
-    firebase.auth = types.SimpleNamespace(verify_id_token=Mock())
+    firebase.auth = types.SimpleNamespace(
+        verify_id_token=Mock(),
+        verify_session_cookie=Mock(),
+        create_session_cookie=Mock(),
+        revoke_refresh_tokens=Mock(),
+    )
     firebase.credentials = types.SimpleNamespace(Certificate=Mock())
     firebase.firestore = types.SimpleNamespace(SERVER_TIMESTAMP="server timestamp")
     dependencies = {"firebase_admin": firebase,
@@ -106,11 +111,14 @@ class OwnershipTests(unittest.TestCase):
         self.client_patch = patch.object(backend, "_clients", return_value=("app", self.db))
         self.client_patch.start()
         self.addCleanup(self.client_patch.stop)
-        self.claims = {u: {"uid": u, "email": f"{u}@example.test",
+        self.claims = {u: {"uid": u, "email": f"{u}@example.test", "email_verified": True,
                            "exp": int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp())}
                        for u in ("A", "B")}
         backend.auth.verify_id_token.reset_mock(side_effect=True)
         backend.auth.verify_id_token.side_effect = lambda token, **kw: self.claims[token]
+        backend.auth.verify_session_cookie.reset_mock(side_effect=True)
+        backend.auth.create_session_cookie.reset_mock(side_effect=True)
+        backend.auth.revoke_refresh_tokens.reset_mock(side_effect=True)
         self.sessions = {}
         for uid in ("A", "B"):
             session = {"id_token": uid, "session_token": "secret-session-" + uid}
@@ -225,6 +233,97 @@ class OwnershipTests(unittest.TestCase):
         backend.require_admin(self.sessions["A"])
         with self.assertRaises(backend.BackendError):
             backend.get_project(self.sessions["A"], key)
+
+    def test_unverified_signin_is_rejected_without_creating_session(self):
+        self.claims["A"]["email_verified"] = False
+        backend.requests.post.reset_mock()
+        backend.requests.post.return_value = Mock(status_code=200, json=lambda: {"idToken": "A"})
+        st = types.SimpleNamespace(secrets={"firebase": {"web_api_key": "public-project-key"}})
+        before_sessions = dict(self.db.collection("scenesound_sessions").rows)
+        with patch.dict(sys.modules, {"streamlit": st}):
+            with self.assertRaises(backend.EmailNotVerifiedError) as ctx:
+                backend.sign_in("A@example.test", "example-password")
+        self.assertEqual(ctx.exception.email, "A@example.test")
+        self.assertEqual(ctx.exception.id_token, "A")
+        self.assertEqual(self.db.collection("scenesound_sessions").rows, before_sessions)
+
+    def test_unverified_token_is_rejected_by_require_user(self):
+        self.claims["A"]["email_verified"] = False
+        with self.assertRaises(backend.EmailNotVerifiedError):
+            backend.require_user(self.sessions["A"])
+
+    def test_signup_sends_verification_email_and_requires_verification(self):
+        self.claims["new"] = {
+            "uid": "new",
+            "email": "new@example.test",
+            "email_verified": False,
+            "exp": int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp()),
+        }
+        backend.requests.post.reset_mock()
+        backend.requests.post.side_effect = [
+            Mock(status_code=200, json=lambda: {"idToken": "new"}),
+            Mock(status_code=200, json=lambda: {"email": "new@example.test"}),
+        ]
+        self.addCleanup(lambda: setattr(backend.requests.post, "side_effect", None))
+        st = types.SimpleNamespace(secrets={"firebase": {"web_api_key": "public-project-key"}})
+        with patch.dict(sys.modules, {"streamlit": st}):
+            result = backend.sign_up("new@example.test", "strong-password", "New User")
+        self.assertTrue(result["verification_required"])
+        self.assertTrue(result["verification_sent"])
+        self.assertEqual(result["email"], "new@example.test")
+        self.assertNotIn("session_token", result)
+        self.assertEqual(
+            self.db.collection("profiles").document("new").get().to_dict()["role"],
+            "client",
+        )
+        urls = [call.args[0] for call in backend.requests.post.call_args_list]
+        self.assertTrue(urls[0].endswith("accounts:signUp"))
+        self.assertTrue(urls[1].endswith("accounts:sendOobCode"))
+        self.assertEqual(backend.requests.post.call_args_list[1].kwargs["json"]["requestType"], "VERIFY_EMAIL")
+        with self.assertRaises(backend.BackendError):
+            backend.require_user(result)
+
+    def test_signup_reports_email_delivery_error_without_dropping_verification_state(self):
+        self.claims["new2"] = {
+            "uid": "new2",
+            "email": "new2@example.test",
+            "email_verified": False,
+            "exp": int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp()),
+        }
+        backend.requests.post.reset_mock()
+        backend.requests.post.side_effect = [
+            Mock(status_code=200, json=lambda: {"idToken": "new2"}),
+            Mock(status_code=400, json=lambda: {"error": {"message": "TOO_MANY_ATTEMPTS_TRY_LATER"}}),
+        ]
+        self.addCleanup(lambda: setattr(backend.requests.post, "side_effect", None))
+        st = types.SimpleNamespace(secrets={"firebase": {"web_api_key": "public-project-key"}})
+        with patch.dict(sys.modules, {"streamlit": st}):
+            result = backend.sign_up("new2@example.test", "strong-password")
+        self.assertTrue(result["verification_required"])
+        self.assertFalse(result["verification_sent"])
+        self.assertIn("Too many verification emails", result["verification_error"])
+
+    def test_is_email_verified_reads_lookup_response(self):
+        backend.requests.post.reset_mock()
+        backend.requests.post.return_value = Mock(status_code=200, json=lambda: {"users": [{"emailVerified": True}]})
+        st = types.SimpleNamespace(secrets={"firebase": {"web_api_key": "public-project-key"}})
+        with patch.dict(sys.modules, {"streamlit": st}):
+            self.assertTrue(backend.is_email_verified("A"))
+        self.assertTrue(backend.requests.post.call_args.args[0].endswith("accounts:lookup"))
+
+    def test_httponly_session_cookie_creation_verification_and_revocation(self):
+        backend.auth.create_session_cookie.return_value = "cookie-val"
+        backend.auth.verify_session_cookie.side_effect = lambda cookie, **kw: self.claims["A"]
+        cookie = backend.create_session_cookie("A", expires_in_seconds=3600)
+        self.assertEqual(cookie, "cookie-val")
+        claims = backend.require_user({"session_cookie": cookie})
+        self.assertEqual(claims["uid"], "A")
+        self.claims["A"]["email_verified"] = False
+        with self.assertRaises(backend.EmailNotVerifiedError):
+            backend.require_user({"session_cookie": cookie})
+        self.claims["A"]["email_verified"] = True
+        backend.sign_out({"session_cookie": cookie})
+        backend.auth.revoke_refresh_tokens.assert_called_with("A", app="app")
 
 
 if __name__ == "__main__":

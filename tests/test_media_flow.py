@@ -58,7 +58,7 @@ class MediaFlowTests(TestCase):
             name = uuid4().hex
             email = f"{name}@example.test"
             password = uuid4().hex
-            auth.create_user(email=email, password=password, app=app)
+            auth.create_user(email=email, password=password, email_verified=True, app=app)
             post = requests.post
             auth_host = os.environ["FIREBASE_AUTH_EMULATOR_HOST"]
 

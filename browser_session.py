@@ -2,20 +2,68 @@
 
 Browser values are untrusted: Firebase and the revocable server-session record
 still authorize every private read/write. No password or refresh token is kept.
+
+When deployed behind an HTTPS auth proxy that sets an HttpOnly + Secure session
+cookie, this bridge reads that cookie from Streamlit's request context without
+storing credentials in browser sessionStorage.
 """
 import base64
 from functools import lru_cache
 import json
+import os
 from pathlib import Path
 import time
 from uuid import uuid4
 
 PREFIX = '_auth_bridge_'
 KEY = PREFIX + 'widget'
+DEFAULT_COOKIE_NAME = 'scenesound_session'
 
 
 def bridge_state(state):
     return {k: v for k, v in state.items() if k.startswith(PREFIX) and k != KEY}
+
+
+def _config_flag(name):
+    value = os.environ.get(name)
+    if value is None:
+        try:
+            import streamlit as st
+            value = st.secrets.get(name)
+        except Exception:
+            value = None
+    return value
+
+
+def cookie_name():
+    configured = _config_flag('SCENESOUND_SESSION_COOKIE_NAME')
+    if isinstance(configured, str) and configured.strip() and len(configured.strip()) <= 64:
+        return configured.strip()
+    return DEFAULT_COOKIE_NAME
+
+
+def httponly_cookie_required():
+    raw = _config_flag('SCENESOUND_REQUIRE_HTTPONLY_COOKIE')
+    if isinstance(raw, bool):
+        return raw
+    return isinstance(raw, str) and raw.strip().lower() in {'1', 'true', 'yes', 'on'}
+
+
+def _request_cookies(cookies=None):
+    if cookies is not None:
+        return cookies
+    try:
+        import streamlit as st
+        return getattr(getattr(st, 'context', None), 'cookies', None) or {}
+    except Exception:
+        return {}
+
+
+def _cookie_session(cookies=None):
+    raw = _request_cookies(cookies).get(cookie_name())
+    if isinstance(raw, str) and 1 <= len(raw.strip()) <= 16000:
+        return {'session_cookie': raw.strip()}
+    return None
 
 
 def _session(value):
@@ -42,6 +90,10 @@ def _project(value):
 
 
 def queue_save(state, session, project_id=None):
+    if httponly_cookie_required() or (isinstance(session, dict) and session.get('session_cookie')):
+        state.pop(PREFIX + 'command', None)
+        state[PREFIX + 'ready'] = True
+        return
     clean = _session(session)
     if clean is None:
         raise ValueError('A valid sign-in is needed before remembering a session.')
@@ -54,7 +106,7 @@ def queue_save(state, session, project_id=None):
 
 def queue_clear(state):
     state[PREFIX + 'command'] = {'id': uuid4().hex, 'action': 'clear'}
-    state[PREFIX + 'ready'] = False
+    state[PREFIX + 'ready'] = httponly_cookie_required()
 
 
 def ready(state):
@@ -73,8 +125,18 @@ def _render(command):
         return _component()(command=command, key=KEY, default=None)
 
 
-def sync_browser_session(state, renderer=None):
+def sync_browser_session(state, renderer=None, cookies=None):
     """Return False until the current read/write/clear is acknowledged."""
+    cookie_session = _cookie_session(cookies)
+    if cookie_session is not None and not state.get('firebase_session') and state.get(PREFIX + 'command', {}).get('action') != 'clear':
+        state['firebase_session'] = cookie_session
+        state[PREFIX + 'cookie_mode'] = True
+        state[PREFIX + 'ready'] = True
+        return True
+    if httponly_cookie_required():
+        state[PREFIX + 'cookie_mode'] = True
+        state[PREFIX + 'ready'] = True
+        return True
     if PREFIX + 'command' not in state:
         if _session(state.get('firebase_session')):
             queue_save(state, state['firebase_session'], state.get('active_project_id'))

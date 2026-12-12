@@ -3,3 +3,9 @@ scikit-learn>=1.5,<2
 requests>=2.32,<3
 av>=14,<18
 firebase-admin
+fastapi>=0.115,<1
+uvicorn>=0.32,<1
+python-multipart>=0.0.9
+fastapi>=0.115,<1
+uvicorn>=0.32,<1
+python-multipart>=0.0.9

@@ -3,6 +3,7 @@ import base64
 import importlib.util
 import json
 from pathlib import Path
+import os
 import sys
 import time
 from types import SimpleNamespace
@@ -97,6 +98,35 @@ class BrowserRestoreTests(TestCase):
         reset = {**kept, 'firebase_session': state['firebase_session']}
         self.assertTrue(bridge.sync_browser_session(reset, lambda command: None))
 
+    def test_httponly_cookie_restores_session_without_session_storage(self):
+        state = {}
+        renderer = Mock(side_effect=AssertionError('sessionStorage bridge should not run'))
+        self.assertTrue(bridge.sync_browser_session(state, renderer, cookies={'scenesound_session': 'cookie-abc'}))
+        self.assertEqual(state['firebase_session'], {'session_cookie': 'cookie-abc'})
+        self.assertTrue(bridge.ready(state))
+        renderer.assert_not_called()
+
+    def test_require_httponly_cookie_disables_session_storage_bridge(self):
+        state = {}
+        renderer = Mock(side_effect=AssertionError('sessionStorage bridge should be disabled'))
+        with patch.dict(os.environ, {'SCENESOUND_REQUIRE_HTTPONLY_COOKIE': '1'}):
+            self.assertTrue(bridge.sync_browser_session(state, renderer, cookies={}))
+            self.assertNotIn('firebase_session', state)
+            bridge.queue_save(state, session(), 'p')
+            self.assertNotIn('_auth_bridge_command', state)
+        renderer.assert_not_called()
+
+    def test_logout_clear_prevents_immediate_cookie_rehydration(self):
+        state = {}
+        bridge.queue_clear(state)
+        self.assertTrue(bridge.sync_browser_session(state, acknowledge, cookies={'scenesound_session': 'stale-cookie'}))
+        self.assertNotIn('firebase_session', state)
+        with patch.dict(os.environ, {'SCENESOUND_REQUIRE_HTTPONLY_COOKIE': '1'}):
+            state2 = {}
+            bridge.queue_clear(state2)
+            self.assertTrue(bridge.sync_browser_session(state2, cookies={'scenesound_session': 'stale-cookie'}))
+            self.assertNotIn('firebase_session', state2)
+
 
 class Navigate(BaseException):
     pass
@@ -132,16 +162,24 @@ class UI(KeyUI):
     def text_input(self, label, *args, **kw):
         self.register(kw)
         return self.values.get(kw.get('key'), self.values.get(label, kw.get('value', '')))
-    def radio(self, *args, **kw): return 'Sign in'
+    def radio(self, *args, **kw): return self.values.get(kw.get('key'), 'Sign in')
     def rerun(self): raise Rerun()
     def switch_page(self, page): self.visited = page; raise Navigate()
 
 
+class EmailNotVerifiedError(RuntimeError):
+    def __init__(self, message, *, email='', id_token=None):
+        super().__init__(message)
+        self.email = email
+        self.id_token = id_token
+
+
 def account(ui):
-    backend = SimpleNamespace(BackendError=RuntimeError)
-    for name in ('create_project', 'get_profile', 'get_project', 'list_projects', 'require_user', 'sign_in', 'sign_up', 'sign_out'):
+    backend = SimpleNamespace(BackendError=RuntimeError, EmailNotVerifiedError=EmailNotVerifiedError)
+    for name in ('create_project', 'get_profile', 'get_project', 'list_projects', 'require_user',
+                 'sign_in', 'sign_up', 'sign_out', 'send_verification_email', 'is_email_verified'):
         setattr(backend, name, Mock())
-    backend.require_user.return_value = {'uid': 'A', 'email': 'person@example.test'}
+    backend.require_user.return_value = {'uid': 'A', 'email': 'person@example.test', 'email_verified': True}
     backend.get_profile.return_value = {'role': 'client', 'display_name': 'Demo'}
     backend.list_projects.return_value = [{'id': 'p', 'title': 'Scene'}]
     backend.get_project.side_effect = lambda user, pid: {'id': pid, 'title': 'Scene'}
@@ -238,6 +276,69 @@ class HomeAccountTests(TestCase):
         backend.sign_out.assert_called_once()
         self.assertNotIn('firebase_session', ui.session_state)
         self.assertNotIn('audio_result', ui.session_state)
+        self.assertEqual(ui.session_state['_auth_bridge_command']['action'], 'clear')
+
+    def test_signup_stores_pending_verification_without_opening_session(self):
+        ui = self.setup_ui(False)
+        ui.values.update(account_mode='Create account', account_email='new@example.test', account_password='example-password')
+        ui.values['Confirm password'] = 'example-password'
+        ui.clicks.add('Create account')
+        auth, backend, deps = account(ui)
+        backend.sign_up.return_value = {
+            'verification_required': True,
+            'email': 'new@example.test',
+            'verification_sent': True,
+            'id_token': 'unverified-tok',
+        }
+        with patch.dict(sys.modules, deps), self.assertRaises(Rerun):
+            auth._login_form(ui)
+        self.assertNotIn('firebase_session', ui.session_state)
+        self.assertEqual(ui.session_state['_pending_verification']['email'], 'new@example.test')
+        self.assertEqual(ui.session_state['_auth_bridge_command']['action'], 'clear')
+        self.assertEqual(ui.session_state['account_mode'], 'Sign in')
+
+    def test_unverified_signin_shows_verification_panel_without_session(self):
+        ui = self.setup_ui(False)
+        ui.values.update(account_email='new@example.test', account_password='example-password')
+        ui.clicks.add('Sign in')
+        auth, backend, deps = account(ui)
+        backend.sign_in.side_effect = EmailNotVerifiedError(
+            'Verify your email first.', email='new@example.test', id_token='unverified-tok',
+        )
+        with patch.dict(sys.modules, deps), self.assertRaises(Rerun):
+            auth._login_form(ui)
+        self.assertNotIn('firebase_session', ui.session_state)
+        self.assertEqual(ui.session_state['_pending_verification']['email'], 'new@example.test')
+        self.assertIn('Verify your email first.', ui.session_state['account_login_error'])
+
+    def test_verification_panel_resend_and_check_flow(self):
+        ui = self.setup_ui(False)
+        ui.session_state['_pending_verification'] = {'email': 'new@example.test', 'id_token': 'tok', 'sent': False}
+        ui.clicks.add('Resend verification email')
+        auth, backend, deps = account(ui)
+        with patch.dict(sys.modules, deps), self.assertRaises(Rerun):
+            auth._login_form(ui)
+        backend.send_verification_email.assert_called_once_with('tok')
+        self.assertTrue(ui.session_state['_pending_verification']['sent'])
+
+        ui2 = self.setup_ui(False)
+        ui2.session_state['_pending_verification'] = {'email': 'new@example.test', 'id_token': 'tok', 'sent': True}
+        ui2.clicks.add("I've verified my email")
+        auth2, backend2, deps2 = account(ui2)
+        backend2.is_email_verified.return_value = True
+        with patch.dict(sys.modules, deps2), self.assertRaises(Rerun):
+            auth2._login_form(ui2)
+        backend2.is_email_verified.assert_called_once_with('tok')
+        self.assertNotIn('_pending_verification', ui2.session_state)
+        self.assertEqual(ui2.session_state['_pending_account_mode'], 'Sign in')
+
+    def test_unverified_restored_session_is_cleared(self):
+        ui = self.setup_ui(True)
+        auth, backend, deps = account(ui)
+        backend.require_user.side_effect = EmailNotVerifiedError('Verify email.', email='a@example.test')
+        with patch.dict(sys.modules, deps), self.assertRaises(Rerun):
+            auth._verified_account()
+        self.assertNotIn('firebase_session', ui.session_state)
         self.assertEqual(ui.session_state['_auth_bridge_command']['action'], 'clear')
 
 

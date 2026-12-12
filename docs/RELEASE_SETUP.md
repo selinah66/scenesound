@@ -22,7 +22,7 @@ python tests/check_merge_dependencies.py
 python -m streamlit run app.py
 ```
 
-Home displays Sign in/Create account and, after verified sign-in, inline project creation/opening. Private studio routes return to Home when no session/project is selected. The Stable Audio key is required for provider generation/status operations. It is not required for local text preparation or existing-audio playback. Current code does not require a Gemini key.
+Home displays Sign in/Create account, sends and enforces Firebase email verification before sign-in, and, after verified sign-in, shows inline project creation/opening. Private studio routes return to Home when no session/project is selected. The Stable Audio key is required for provider generation/status operations. It is not required for local text preparation or existing-audio playback. Current code does not require a Gemini key. See [HttpOnly + Secure cookie authentication](HTTPONLY_COOKIE_AUTH.md) if moving from Streamlit Community Cloud's tab `sessionStorage` bridge to an `HttpOnly` + `Secure` cookie proxy.
 
 ## Streamlit Community Cloud
 

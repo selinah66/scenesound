@@ -9,5 +9,6 @@
 - Project library and version history lists are bounded. Backend ZIP backup/import helpers remain available to developers, but the active user interface has no Advanced backup panel.
 - Saved-file lists are not fully paginated. Some model/provider failures leave an uncertain job and require a deliberate recovery choice; forgetting is not provider cancellation.
 - Media conversion/rendering uses server CPU/memory and can be slow. Preview cache helps repeated matching renders; service interruption can still affect retrieval/persistence.
-- The repository defines role/ownership checks, but the deployed Firebase IAM, bucket access and actual cross-user behavior require acceptance testing.
+- The repository defines role/ownership checks and email-verification enforcement, but the deployed Firebase IAM, bucket access and actual cross-user behavior require acceptance testing.
+- Plain Streamlit Community Cloud cannot emit `Set-Cookie: ...; HttpOnly; Secure` headers natively, so same-tab reload uses `window.sessionStorage` there; enforcing `HttpOnly` + `Secure` cookies requires hosting behind a same-origin HTTPS auth proxy as described in [HttpOnly + Secure cookie authentication](HTTPONLY_COOKIE_AUTH.md).
 - Screenshots currently included at the root screenshots folder show the earlier MVP. Final desktop/mobile screenshots, prototype links and some asset provenance remain team tasks.

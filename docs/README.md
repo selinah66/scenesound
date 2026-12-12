@@ -4,8 +4,9 @@ The root [README](../README.md) introduces the integrated final product and its 
 
 | Document | Purpose |
 | --- | --- |
-| [User flow](USER_FLOW.md) | Sign-in, projects, the three-step studio, optional editing/comparison, autosaving, login restoration, and browser checks. |
+| [User flow](USER_FLOW.md) | Sign-in, email verification, projects, the three-step studio, optional editing/comparison, autosaving, login restoration, and browser checks. |
 | [Release setup](RELEASE_SETUP.md) | Local installation, private configuration, and Streamlit deployment. |
+| [HttpOnly + Secure cookie guide](HTTPONLY_COOKIE_AUTH.md) | Why Streamlit Community Cloud uses `sessionStorage` and how to switch to `HttpOnly` + `Secure` cookies behind an HTTPS auth proxy. |
 | [Release verification](RELEASE_VERIFICATION.md) | Offline checks, broader pytest coverage, emulator setup, and verification limits. |
 | [Demo checklist](TEAM_DEMO_CHECKLIST.md) | Website/phone rehearsal, QR access, and recorded fallback preparation. |
 | [Acceptance results](ACCEPTANCE_RESULTS.md) | Actual tester outcomes, deployed revision, date, and device/browser. |

@@ -5,8 +5,10 @@ Project records persist here; explicit media saving is handled by media_ui.
 
 import streamlit as st
 
+import browser_session
 from browser_session import bridge_state, queue_clear, queue_save, ready
 
+import firebase_backend
 from firebase_backend import (
     BackendError,
     create_project,
@@ -20,8 +22,127 @@ from firebase_backend import (
 )
 
 
+def _email_not_verified_error():
+    return getattr(firebase_backend, "EmailNotVerifiedError", BackendError)
+
+
+def _clear_unverified_session(message, *, email="", id_token=None):
+    remembered = bridge_state(st.session_state)
+    st.session_state.clear()
+    st.session_state.update(remembered)
+    queue_clear(st.session_state)
+    if email or id_token:
+        st.session_state["_pending_verification"] = {
+            "email": email,
+            "id_token": id_token,
+            "sent": False,
+        }
+    st.session_state["account_login_error"] = message
+    st.rerun()
+
+
+def _verification_panel():
+    pending = st.session_state.get("_pending_verification")
+    if not isinstance(pending, dict):
+        return
+    email = pending.get("email") or "your email address"
+    id_token = pending.get("id_token")
+    with st.container(border=True, key="account_verification_panel"):
+        st.markdown("**Verify your email address**")
+        if pending.get("sent"):
+            st.write(
+                f"We sent a verification link to **{email}**. Open that link in your inbox "
+                "(check spam or junk too), then sign in below."
+            )
+        else:
+            st.write(
+                f"**{email}** is not verified yet. Open the verification link in your inbox, "
+                "or request a new email below."
+            )
+        if pending.get("error"):
+            st.warning(pending["error"])
+        resend_col, check_col, clear_col = st.columns(3)
+        with resend_col:
+            if st.button("Resend verification email", key="account_resend_verification"):
+                if not id_token:
+                    st.session_state["account_login_error"] = (
+                        "Sign in with your email and password below to request a new verification link."
+                    )
+                    st.rerun()
+                try:
+                    send_fn = getattr(firebase_backend, "send_verification_email", None)
+                    if send_fn is None:
+                        raise BackendError("Verification email sending is unavailable.")
+                    send_fn(id_token)
+                except BackendError as error:
+                    st.session_state["account_login_error"] = str(error)
+                else:
+                    pending["sent"] = True
+                    pending.pop("error", None)
+                    st.session_state["account_notice"] = (
+                        f"Verification email sent to {email}. Check your inbox and spam folder."
+                    )
+                st.rerun()
+        with check_col:
+            if st.button("I've verified my email", key="account_check_verification"):
+                if not id_token:
+                    st.session_state["account_notice"] = "Sign in below to continue with your verified account."
+                    st.session_state["_pending_account_mode"] = "Sign in"
+                    st.rerun()
+                try:
+                    check_fn = getattr(firebase_backend, "is_email_verified", None)
+                    verified = bool(check_fn and check_fn(id_token))
+                except BackendError as error:
+                    st.session_state["account_login_error"] = str(error)
+                else:
+                    if verified:
+                        st.session_state.pop("_pending_verification", None)
+                        st.session_state["_pending_account_mode"] = "Sign in"
+                        st.session_state["account_notice"] = (
+                            f"{email} is verified! Sign in with your password below to open your projects."
+                        )
+                    else:
+                        st.session_state["account_login_error"] = (
+                            "Your email is still unverified. Click the link in your email first, then check again."
+                        )
+                st.rerun()
+        with clear_col:
+            if st.button("Use another email", key="account_clear_verification"):
+                st.session_state.pop("_pending_verification", None)
+                st.rerun()
+
+
+def _cookie_auth_mode():
+    checker = getattr(browser_session, "httponly_cookie_required", None)
+    if callable(checker) and checker():
+        return True
+    return bool(st.session_state.get("_auth_bridge_cookie_mode"))
+
+
+def _trigger_http_logout():
+    import streamlit.components.v1 as components
+
+    st.info("Signing you out…")
+    components.html(
+        """
+        <script>
+        fetch('/auth/logout', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json' }
+        }).finally(() => {
+          window.top.location.href = '/';
+        });
+        </script>
+        """,
+        height=0,
+    )
+    st.stop()
+
+
 def _log_out():
     """Always clear local private data, even if remote invalidation fails."""
+    cookie_mode = _cookie_auth_mode()
     message = "You have signed out. Unsaved work in this session was cleared."
     project_id = st.session_state.get('active_project_id')
     if project_id and st.session_state.get('_workspace_loaded') == project_id:
@@ -44,6 +165,8 @@ def _log_out():
         st.session_state.update(remembered)
         queue_clear(st.session_state)
         st.session_state["account_notice"] = message
+    if cookie_mode:
+        _trigger_http_logout()
     st.rerun()
 
 
@@ -72,8 +195,29 @@ def _activate_project(project_id, *, target=None):
 
 
 def _login_form(slot):
+    if _cookie_auth_mode():
+        with slot.container():
+            st.subheader("Sign in to SceneSound")
+            st.caption("Sign in or create an account over HTTPS to receive a secure session cookie.")
+            notice = st.session_state.pop("account_notice", None)
+            if notice:
+                st.info(notice)
+            error = st.session_state.pop("account_login_error", None)
+            if error:
+                st.error(error)
+            st.html(
+                """
+                <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin:0.5rem 0 0.75rem;">
+                  <a href="/auth/login" target="_top" style="display:inline-block;padding:0.55rem 1rem;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-weight:600;">Sign in</a>
+                  <a href="/auth/login?mode=signup" target="_top" style="display:inline-block;padding:0.55rem 1rem;border-radius:8px;border:1px solid rgba(148,163,184,0.45);color:inherit;text-decoration:none;font-weight:600;">Create account</a>
+                </div>
+                """
+            )
+        return
     # A single replaceable slot prevents the previous form lingering beside the
     # next screen while Firebase is working. Keep message positions stable too.
+    if pending_mode := st.session_state.pop("_pending_account_mode", None):
+        st.session_state["account_mode"] = pending_mode
     with slot.container():
         mode = st.radio(
             "Account access", ["Sign in", "Create account"],
@@ -93,6 +237,7 @@ def _login_form(slot):
         error = st.session_state.pop("account_login_error", None)
         if error:
             error_slot.error(error)
+        _verification_panel()
         with st.form("account_login", clear_on_submit=True):
             name = st.text_input('Display name (optional)', max_chars=80) if mode == 'Create account' else ''
             email = st.text_input("Email", key="account_email")
@@ -100,7 +245,7 @@ def _login_form(slot):
             confirm = st.text_input('Confirm password', type='password') if mode == 'Create account' else None
             submitted = st.form_submit_button(mode, type="primary")
         st.caption(
-            "Use at least 8 characters for your password. "
+            "Use at least 8 characters for your password. Email verification is required before signing in. "
             "Already have an account? Choose Sign in."
             if creating else "Welcome back! Sign in to open your projects. "
             "New to SceneSound? Choose Create account."
@@ -114,6 +259,17 @@ def _login_form(slot):
                         raise BackendError('The passwords do not match.')
                     session = sign_up(email, password, name) if mode == 'Create account' else sign_in(email, password)
         except BackendError as error:
+            unverified_cls = _email_not_verified_error()
+            if unverified_cls is not BackendError and isinstance(error, unverified_cls):
+                remembered = bridge_state(st.session_state)
+                st.session_state.clear()
+                st.session_state.update(remembered)
+                queue_clear(st.session_state)
+                st.session_state["_pending_verification"] = {
+                    "email": getattr(error, "email", email.strip()),
+                    "id_token": getattr(error, "id_token", None),
+                    "sent": False,
+                }
             st.session_state["account_login_error"] = str(error)
         except Exception:
             st.session_state["account_login_error"] = (
@@ -125,8 +281,23 @@ def _login_form(slot):
             remembered = bridge_state(st.session_state)
             st.session_state.clear()
             st.session_state.update(remembered)
-            st.session_state["firebase_session"] = session
-            queue_save(st.session_state, session)
+            if isinstance(session, dict) and session.get("verification_required"):
+                queue_clear(st.session_state)
+                verified_email = session.get("email") or email.strip()
+                st.session_state["_pending_verification"] = {
+                    "email": verified_email,
+                    "id_token": session.get("id_token"),
+                    "sent": bool(session.get("verification_sent", True)),
+                    "error": session.get("verification_error"),
+                }
+                st.session_state["account_mode"] = "Sign in"
+                st.session_state["account_notice"] = (
+                    f"Account created for {verified_email}. "
+                    "Verify your email from the link in your inbox, then sign in."
+                )
+            else:
+                st.session_state["firebase_session"] = session
+                queue_save(st.session_state, session)
         slot.empty()
         st.rerun()
 
@@ -139,7 +310,15 @@ def _verified_account():
         return None
     try:
         claims = require_user(session)
-    except Exception:
+    except Exception as error:
+        unverified_cls = _email_not_verified_error()
+        if unverified_cls is not BackendError and isinstance(error, unverified_cls):
+            _clear_unverified_session(
+                str(error),
+                email=getattr(error, "email", ""),
+                id_token=getattr(error, "id_token", None),
+            )
+            return None
         st.warning('Your sign-in could not be verified. Retry the connection or sign in again.')
         if st.button('Retry connection', key='account_retry_identity'):
             st.rerun()

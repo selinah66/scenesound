@@ -52,14 +52,20 @@ class RegistrationTests(unittest.TestCase):
     def test_signup_uses_firebase_policy_and_creates_client_profile(self):
         backend=auth_tests.backend
         self.db.collection('profiles').document('A').delete()
+        self.claims['A']['email_verified']=False
+        backend.requests.post.reset_mock()
         backend.requests.post.return_value=Mock(status_code=200,json=lambda:{'idToken':'A'})
         st=types.SimpleNamespace(secrets={'firebase':{'web_api_key':'test-project-key'}})
         with patch.dict(sys.modules,{'streamlit':st}):
-            session=backend.sign_up('person@example.test','test-password','Selina')
-        self.assertEqual(backend.get_profile(session)['role'],'client')
-        self.assertEqual(backend.get_profile(session)['display_name'],'Selina')
-        self.assertTrue(backend.requests.post.call_args.args[0].endswith('accounts:signUp'))
-        self.assertNotIn('role',backend.requests.post.call_args.kwargs['json'])
+            pending=backend.sign_up('person@example.test','test-password','Selina')
+        self.assertTrue(pending['verification_required'])
+        self.assertEqual(self.db.collection('profiles').document('A').get().to_dict()['role'],'client')
+        self.assertEqual(self.db.collection('profiles').document('A').get().to_dict()['display_name'],'Selina')
+        self.assertTrue(backend.requests.post.call_args_list[0].args[0].endswith('accounts:signUp'))
+        self.assertTrue(backend.requests.post.call_args_list[1].args[0].endswith('accounts:sendOobCode'))
+        self.assertNotIn('role',backend.requests.post.call_args_list[0].kwargs['json'])
+        with self.assertRaises(backend.BackendError):
+            backend.get_profile(pending)
     def test_short_password_is_rejected_before_http(self):
         backend=auth_tests.backend
         backend.requests.post.reset_mock()

@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: scenesound
+    runtime: docker
+    plan: free
+    healthCheckPath: /auth/health
+    envVars:
+      - key: SCENESOUND_REQUIRE_HTTPONLY_COOKIE
+        value: "1"
+      - key: SCENESOUND_SESSION_COOKIE_NAME
+        value: scenesound_session
+      - key: SCENESOUND_COOKIE_SECURE
+        value: "1"
+      - key: SCENESOUND_DAILY_GENERATION_LIMIT
+        value: "0"
+      - key: STABILITY_API_KEY
+        sync: false
+      - key: FIREBASE_WEB_API_KEY
+        sync: false
+      - key: FIREBASE_STORAGE_BUCKET
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false

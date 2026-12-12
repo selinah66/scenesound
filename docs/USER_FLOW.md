@@ -7,7 +7,7 @@ This guide consolidates the Home/prompt-flow, reviewer-update, and library/save-
 ## Home: sign in and open a project
 
 1. Open Home. The public feature overview and prerecorded example remain available.
-2. Choose **Sign in** or **Create account** in the account area on the page.
+2. Choose **Sign in** or **Create account** in the account area on the page. Creating an account sends a Firebase verification email; verify your email address from that link before signing in (use **Resend verification email** or **I've verified my email** on Home if needed).
 3. After verified sign-in, use **Open a project** or **Create a project** on the same page.
 4. Opening or creating a project takes you to Step 1. The studio's **Open / create project** control returns to Home when you need another project.
 
@@ -103,7 +103,7 @@ This does not extend the Firebase token lifetime or promise multi-day sign-in. E
 
 Logout invalidates the app's server-session record, clears private in-memory work, and queues removal of the browser record. If browser storage is blocked, the current authenticated visit can continue, but reload persistence is not assured.
 
-Developer note: retain `browser_session.py` and its companion `browser_session_frontend/` assets. Never place tokens in URLs or public source.
+Developer note: retain `browser_session.py` and its companion `browser_session_frontend/` assets. Never place tokens in URLs or public source. For deployments requiring `HttpOnly` + `Secure` session cookies behind a reverse proxy, see [HttpOnly + Secure cookie authentication](HTTPONLY_COOKIE_AUTH.md).
 
 ## Generation costs and backup boundaries
 
