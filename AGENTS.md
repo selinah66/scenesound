@@ -32,9 +32,9 @@ SceneSound is a soundtrack studio hosted on **Render**. Its Python web interface
 ## NEVER
 - Never read, print, log, or commit secret keys, `.env`, `.streamlit/secrets.toml`, or service-account JSON.
 - Never trust browser state, widget keys, or client-supplied `role` / `owner_id`.
-- Never add new libraries without asking first, and never delete or weaken tests to make them pass.
+- Never add new libraries without asking first, and never delete, skip, or weaken tests to make them pass.
 - Never trigger Stable Audio API calls automatically on page load or auto-retry failed `POST` submissions.
-- Never expose `bootstrap_first_admin` in the UI or relax `firestore.rules` / `storage.rules` to public access.
+- Never expose `bootstrap_first_admin` in the UI or allow direct client access through `firestore.rules` or `storage.rules`.
 
 ## Product UX and visual style
 

@@ -162,7 +162,7 @@ The generation path validates the reviewed request, verifies project ownership, 
 | `ui/`, `static/` | Branding, styling, feature assets and public demonstration media. |
 | `data/` | The sound-description CSV used by local retrieval. |
 | `examples/` | Curated prompt, generated-audio, sample-music, footage and comparison examples. |
-| `AGENTS.md`, `CLAUDE.md` | One-page stack, commands, rules and guardrails for AI coding tools. |
+| [AGENTS.md](AGENTS.md) | Project guidance for AI coding tools, including setup, product behavior, UI style, and API usage. |
 | `render.yaml`, `Dockerfile`, `Dockerfile.worker`, `nginx.conf.template`, `start.sh` | Render web + worker container deployment and Nginx reverse proxy configuration. |
 | `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` | One-page product plan, system/data diagram and dated architectural decisions. |
 | `docs/CONTRIBUTING.md` | Team contribution and pull-request guidance. |
