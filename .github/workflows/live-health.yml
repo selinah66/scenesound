@@ -1,18 +1,27 @@
-name: Deployed app liveness
+name: Render health checks
 on:
+  schedule:
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
+  issues: write
+concurrency:
+  group: render-health-issues
+  cancel-in-progress: false
 jobs:
   liveness:
-    if: ${{ vars.SCENESOUND_APP_URL != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Check public Streamlit liveness without AI calls
+      - name: Check web, auth and preview worker
         env:
-          APP_URL: ${{ vars.SCENESOUND_APP_URL }}
-        run: python tools/check_live_health.py "$APP_URL"
+          APP_URL: ${{ vars.SCENESOUND_APP_URL || 'https://scenesound-jy4e.onrender.com' }}
+          SCENESOUND_WORKER_URL: ${{ vars.SCENESOUND_WORKER_URL }}
+          SCENESOUND_ALERT_MENTIONS: ${{ vars.SCENESOUND_ALERT_MENTIONS }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.check_live_health "$APP_URL" --github-issues

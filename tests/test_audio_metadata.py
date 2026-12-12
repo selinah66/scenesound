@@ -201,6 +201,7 @@ class MetadataContractTests(unittest.TestCase):
     def test_completed_job_passes_revision_details_to_private_save(self):
         deps = dependencies()
         deps["cloud_storage"] = types.SimpleNamespace(CloudStorageError=BackendError, save_audio=Mock())
+        deps["mvp.provider_usage"] = types.SimpleNamespace(observe=Mock())
         deps["mvp.generation_usage"] = types.SimpleNamespace(daily_limit=Mock(), daily_ref=Mock(), utc_day=Mock())
         deps["mvp.audio"] = types.SimpleNamespace(StableAudioError=BackendError, fetch_audio_result=Mock(), start_audio_generation=Mock())
         jobs = load_module("generation_metadata_offline", "mvp/generation_jobs.py", deps)

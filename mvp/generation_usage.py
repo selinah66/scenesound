@@ -18,7 +18,9 @@ def daily_limit():
             value = st.secrets.get("SCENESOUND_DAILY_GENERATION_LIMIT")
         except FileNotFoundError:
             value = None
-    if value is None or str(value).strip().lower() == "unlimited":
+    if value is None:
+        return 4
+    if str(value).strip().lower() == "unlimited":
         return None
     try:
         limit = int(str(value))

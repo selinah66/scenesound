@@ -13,7 +13,9 @@ services:
       - key: SCENESOUND_COOKIE_SECURE
         value: "1"
       - key: SCENESOUND_DAILY_GENERATION_LIMIT
-        value: "0"
+        value: "4"
+      - key: SCENESOUND_ALERT_WEBHOOK_URL
+        sync: false
       - key: SCENESOUND_MAX_VIDEO_MB
         value: "25"
       - key: SCENESOUND_WORKER_URL
@@ -42,6 +44,8 @@ services:
     plan: free
     healthCheckPath: /health
     envVars:
+      - key: SCENESOUND_ALERT_WEBHOOK_URL
+        sync: false
       - key: WORKER_SHARED_SECRET
         generateValue: true
       - key: FIREBASE_STORAGE_BUCKET

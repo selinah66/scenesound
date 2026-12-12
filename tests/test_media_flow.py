@@ -1,9 +1,13 @@
 """Full local integration with Auth, Firestore, Storage, and actual FFmpeg."""
 from array import array
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from math import sqrt
+import multiprocessing
 import os
+import socket
 import subprocess
+import time
 from threading import Event
 from pathlib import Path
 from unittest import TestCase, skipUnless
@@ -20,8 +24,9 @@ import firebase_backend as backend
 from cloud_storage import list_media, load_media, save_audio
 from mvp import generation_jobs as jobs
 from mvp.generation_usage import admin_report, user_allowance
+from mvp import preview_cache
 from mvp.preview_cache import build_project_preview
-from scene_preview import create_preview, probe_video_metadata
+from scene_preview import PreviewError, create_preview, probe_video_metadata
 
 LOCAL = (os.getenv("FIRESTORE_EMULATOR_HOST", "").startswith("127.0.0.1:")
          and os.getenv("FIREBASE_AUTH_EMULATOR_HOST", "").startswith("127.0.0.1:")
@@ -41,6 +46,22 @@ def audio_rms(movie):
 class EmulatorCredential(credentials.Base):
     def get_credential(self):
         return Credentials("owner")  # Local emulator credential.
+
+
+def run_local_worker(listener, render_started=None):
+    """Run the actual worker API with a disposable emulator identity."""
+    import uvicorn
+    import worker_service
+
+    firebase_admin.initialize_app(EmulatorCredential(), {"projectId": "demo-scenesound"}, name="scenesound")
+    if render_started is not None:
+        def wait_for_shutdown(*args, **kwargs):
+            render_started.set()
+            Event().wait(60)
+            raise AssertionError("Test worker was never interrupted")
+        worker_service.create_preview = wait_for_shutdown
+    server = uvicorn.Server(uvicorn.Config(worker_service.app, log_level="error"))
+    server.run(sockets=[listener])
 
 
 @skipUnless(LOCAL, "requires all three local Firebase emulators")
@@ -131,6 +152,70 @@ class MediaFlowTests(TestCase):
         backend.sign_out(self.other)
         with self.assertRaises(backend.BackendError):
             admin_report(self.other)
+
+    def test_worker_restart_recovers_preview_without_another_generation(self):
+        audio = (ROOT / "examples/scenesound_generated.mp3").read_bytes()
+        video = (ROOT / "examples/preview-demo.mp4").read_bytes()
+        context = multiprocessing.get_context("spawn")
+        listener = self.enterContext(socket.socket())
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        self.enterContext(patch.dict(os.environ, {
+            "SCENESOUND_WORKER_URL": origin, "WORKER_SHARED_SECRET": uuid4().hex,
+            "FIREBASE_STORAGE_BUCKET": "demo-scenesound.appspot.com",
+        }))
+
+        def stop(process):
+            if process.is_alive():
+                process.kill()
+            process.join(10)
+
+        def start_worker(render_started=None):
+            process = context.Process(target=run_local_worker, args=(listener, render_started))
+            process.start()
+            self.addCleanup(stop, process)
+            deadline = time.monotonic() + 20
+            while process.is_alive() and time.monotonic() < deadline:
+                try:
+                    if requests.get(origin + "/health", timeout=0.3).ok:
+                        return process
+                except requests.RequestException:
+                    time.sleep(0.1)
+            self.fail("Local preview worker did not become healthy")
+
+        def preview():
+            return build_project_preview(self.owner, self.project, video, audio, 2, volume=1.0,
+                                         fade=0.0, keep_original=False, original_volume=1.0, source="test")
+
+        started = context.Event()
+        first = start_worker(started)
+        with patch.object(preview_cache, "WORKER_WAIT_SECONDS", 0), \
+                self.assertRaisesRegex(PreviewError, "worker may still be rendering"):
+            preview()
+        self.assertTrue(started.wait(10))
+        stop(first)
+        start_worker()
+        with self.assertRaisesRegex(backend.BackendError, "being built"):
+            preview()
+        _, db = backend._clients()
+        project = db.collection("projects").document(self.project)
+        leases = list(project.collection("preview_cache").stream())
+        self.assertEqual(len(leases), 1)
+        # Advance only this test reservation to expiry instead of sleeping six minutes.
+        leases[0].reference.update({"lease_until": datetime.now(timezone.utc) - timedelta(seconds=1)})
+        with patch.object(preview_cache.requests, "post", wraps=requests.post) as dispatch:
+            movie, saved = preview()
+            self.assertTrue(saved)
+            self.assertEqual(preview()[0], movie)
+            self.assertEqual([call.args[0] for call in dispatch.call_args_list], [origin + "/render-preview"])
+        self.assertAlmostEqual(probe_video_metadata(movie)["duration"], 2, delta=0.1)
+        self.assertGreater(audio_rms(movie), 0)
+        media_id = leases[0].reference.get().to_dict()["media_id"]
+        self.assertEqual(load_media(self.owner, self.project, media_id)["data"], movie)
+        self.assertEqual([row["id"] for row in list_media(self.owner, self.project)], [media_id])
+        self.assertFalse(jobs.read_job(self.owner, self.project).exists)
+        self.assertEqual(user_allowance(self.owner)["used"], 0)
 
     def test_two_sessions_checking_during_save_link_the_same_private_mp3(self):
         audio = (ROOT / "examples/scenesound_generated.mp3").read_bytes()

@@ -18,6 +18,11 @@
 | Existing audio playback/download | NOT RUN | FILL IN |
 | Plain-language revision retains parent/history | NOT RUN | FILL IN |
 | Planned real API call and recovery of same job | NOT RUN | FILL IN |
+| Effective generation allowance and spending controls | NOT RUN | Record the deployed four-per-user UTC allowance and confirmation of the approved provider budget. Keep balances and billing details private. |
+| Two windows reopening one pending generation | NOT RUN | Record the deployed revision and confirm one attempt, one submission, one quota unit and one playable saved file after refresh. |
+| GitHub uptime and error alerts | NOT RUN | Link the controlled staging incident and its recovery, then record teammate receipt of the notification. Also check a controlled application failure while health probes remain healthy. |
+| Admin usage dashboard and GitHub usage update | NOT RUN | Reconcile one dashboard event ID with its GitHub comment. Verify that an ordinary signed-in user cannot view the admin data. |
+| Staging preview-worker restart and cache reuse | NOT RUN | On a disposable project, reopen the same preview settings after the lease expires. Confirm one playable export and zero audio submissions. |
 | Video combine, mix settings and exported sound | NOT RUN | FILL IN |
 | Editor save/export and comparison choice | NOT RUN | FILL IN |
 | Separate-account ownership and admin checks | NOT RUN | FILL IN |

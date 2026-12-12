@@ -162,7 +162,7 @@ The generation path validates the reviewed request, verifies project ownership, 
 | `ui/`, `static/` | Branding, styling, feature assets and public demonstration media. |
 | `data/` | The sound-description CSV used by local retrieval. |
 | `examples/` | Curated prompt, generated-audio, sample-music, footage and comparison examples. |
-| `AGENTS.md`, `CLAUDE.md` | One-page stack, commands, rules and guardrails for AI coding tools. |
+| [AGENTS.md](AGENTS.md) | Project guidance for AI coding tools, including setup, product behavior, UI style, and API usage. |
 | `render.yaml`, `Dockerfile`, `Dockerfile.worker`, `nginx.conf.template`, `start.sh` | Render web + worker container deployment and Nginx reverse proxy configuration. |
 | `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` | One-page product plan, system/data diagram and dated architectural decisions. |
 | `docs/CONTRIBUTING.md` | Team contribution and pull-request guidance. |
@@ -248,7 +248,7 @@ python -m pytest -q
 
 Some tests need Streamlit/Firebase SDKs or local Firebase emulators. A skipped emulator test is not a live-service pass. Offline tests use simulated service/UI boundaries; the audio-reliability checks also exercise real local media conversion where tools are available.
 
-The GitHub Actions workflow at `.github/workflows/gemini.yml` runs SceneSound checks despite its inherited filename. The separate manual live-health workflow checks HTTP liveness. Neither a liveness response nor offline unit tests verifies the full hosted user journey. See [release verification](docs/RELEASE_VERIFICATION.md) for testing scope.
+The GitHub Actions workflow at `.github/workflows/gemini.yml` runs SceneSound checks despite its inherited filename. The Render health workflow checks the web app, auth gateway and preview worker every 30 minutes. See [monitoring setup](docs/RELEASE_SETUP.md#render-monitoring). Neither a liveness response nor offline unit tests verifies the full hosted user journey. See [release verification](docs/RELEASE_VERIFICATION.md) for testing scope.
 
 ## Known limitations
 

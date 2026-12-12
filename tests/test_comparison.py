@@ -100,12 +100,17 @@ def test_ui_demo_selection_reruns_and_export_without_generation():
 
 
 def test_ui_library_failure_is_recoverable():
-    with patch("comparison_ui.list_media", side_effect=RuntimeError("offline")):
+    with patch("comparison_ui.list_media", side_effect=[RuntimeError("offline"), []]) as library:
         at = comparison_app()
         at.session_state["firebase_session"] = "offline"
         at.run()
         assert not at.exception
-        assert any("could not be loaded" in error.value for error in at.error)
+        assert any("could not be loaded" in warning.value for warning in at.warning)
+        at.button(key="comparison_load_library").click().run()
+        assert not at.exception
+        assert library.call_count == 2
+        assert not any("could not be loaded" in warning.value for warning in at.warning)
+        assert at.session_state["_comparison_library_index"] == {"project_id": "offline-project", "records": []}
 
 
 def test_preview_build_is_explicit_and_reused_on_rerun():

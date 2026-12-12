@@ -236,6 +236,7 @@ class JobValidationTests(unittest.TestCase):
     def test_invalid_requests_are_rejected_before_reservation_or_provider(self):
         import test_audio_metadata as fixtures
         deps=fixtures.dependencies()
+        deps["mvp.provider_usage"] = types.SimpleNamespace(observe=Mock())
         deps['mvp.generation_usage']=types.SimpleNamespace(daily_limit=Mock(),daily_ref=Mock(),utc_day=Mock())
         provider=Mock()
         deps['mvp.audio']=types.SimpleNamespace(StableAudioError=BackendError,fetch_audio_result=Mock(),start_audio_generation=provider)

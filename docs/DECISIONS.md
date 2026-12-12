@@ -25,9 +25,15 @@ Chronological record of why SceneSound chose X over Y, with dates and trade-offs
 ## 2026-12-12 — Dedicated FastAPI FFmpeg Worker (`scenesound-worker`) for Video Previews *(Members 3 & 5)*
 - **Decision:** Offload FFmpeg audio/video rendering (`worker_service.py`, `Dockerfile.worker`, `mvp/preview_cache.py`) to a second Render service coordinated via Firestore `preview_cache` leases and `X-Worker-Secret`.
 - **Why:** Prevents heavy FFmpeg CPU/memory usage from blocking or crashing the main Streamlit web service.
-- **Trade-off:** Requires matching `SCENESOUND_WORKER_URL`, `WORKER_SHARED_SECRET`, and Firebase credentials on both Render services; `[FILL IN: Member 5 — confirm final worker scaling, timeout, and error-alerting trade-offs]`.
+- Configure the worker URL and shared secret on the web service, and matching credentials on the worker. FFmpeg runs in the worker process. The web caller waits up to 190 seconds after acceptance. A caller timeout leaves the six-minute Firestore lease intact so a live worker can finish. After a restart, the same settings can reclaim an expired lease. Monitor worker health and application errors separately. Revisit a durable queue if interruption frequency or overlapping renders justify one.
+- **Handoff to Members 4 and 6.** Keep the same project, footage, soundtrack and mix settings when offering a preview retry. Use the cache record's media ID to identify a finished export. On staging, interrupt a disposable render and verify that the retried MP4 plays with audio, uses one saved output, and causes zero Stable Audio submissions. [Local recovery evidence and staging checks](RELEASE_VERIFICATION.md)
+
+## 2026-12-12 — Generation recovery and spending controls (Member 5)
+
+Reserve a single active generation per project and one allowance unit per verified user in a Firestore transaction before contacting Stable Audio. Store the provider ID so another session can poll the same attempt. A definite submission rejection releases the allowance. An uncertain submission keeps its reservation because the provider may have accepted it. A five-minute check lease prevents concurrent downloads and lets another session resume an abandoned check.
+
+Use Stable Audio’s existing asynchronous jobs for generation. The app needs no additional audio-generation worker for this flow. The configured limit is four per user per UTC day across projects. The shared demo account shares that allowance. For aggregate spending, record the provider balance and agreed budget before a paid test. The dashboard estimates credits on first audio receipt. Set the web limit to zero to pause new submissions while permitting status checks and playback.
 
 ## Additional Team Decisions *(Placeholders)*
 - **Editor architecture (`editing_workspace/`) — `[FILL IN: Member 2]`:** `[FILL IN: Date — why Web Audio / HTML component was chosen over Python-only editing, and trade-offs]`
 - **Upload authorization & comparison (`cloud_storage.py`, `comparison_ui.py`) — `[FILL IN: Member 3]`:** `[FILL IN: Date — decision on server-proxied uploads vs. direct-to-bucket signed URLs, and comparison limits]`
-- **Generation recovery & rate/spending controls — `[FILL IN: Member 5]`:** `[FILL IN: Date — why single-slot Firestore job tracking + daily UTC quota cap was chosen]`
