@@ -38,7 +38,7 @@ The app should use generation_jobs rather than calling the adapter directly from
 
 ## Usage and recovery
 
-Daily generation is unlimited by default. Omit the limit or set it to `"unlimited"` to allow repeated takes. The environment variable `SCENESOUND_DAILY_GENERATION_LIMIT` overrides top-level Streamlit Secrets. Zero blocks new submissions, not retrieval. One active request is allowed per project. These are app counters, not a billing statement.
+The default and Render allowance is four generations per verified account per UTC day across all projects. The environment variable `SCENESOUND_DAILY_GENERATION_LIMIT` overrides top-level Streamlit Secrets. Zero blocks new submissions, not retrieval. One active request is allowed per project. These are app counters, not a billing statement.
 
 Confirmed rejection can release the app reservation. Accepted/ambiguous requests continue to count. Unknown acceptance is not automatically retried, because the provider may already be working. An authorized recovery action stops app tracking; it does not cancel provider processing or guarantee a refund. Preserve the provider ID whenever one is known.
 

@@ -293,7 +293,7 @@ class PreviewWorkerDispatchTests(TestCase):
                     )
         self.assertTrue(ref.delete.called)
 
-    def test_worker_rejection_logs_and_surfaces_http_status_code(self):
+    def test_worker_releases_only_confirmed_rejections(self):
         import os
         from firebase_backend import BackendError
         from mvp import preview_cache
@@ -315,18 +315,25 @@ class PreviewWorkerDispatchTests(TestCase):
         with patch.object(preview_cache, 'get_project', return_value={'owner_id': 'uid-1'}), \
              patch.object(preview_cache, '_clients', return_value=(None, db)), \
              patch.object(preview_cache, '_claim', return_value=None), \
-             patch.object(preview_cache.requests, 'post', return_value=SimpleNamespace(status_code=500)), \
+             patch.object(preview_cache.requests, 'post') as post, \
              patch.dict(os.environ, {'SCENESOUND_WORKER_URL': 'https://scenesound-worker.onrender.com', 'WORKER_SHARED_SECRET': 'sec'}):
             with patch.object(preview_cache, 'uuid4', return_value=SimpleNamespace(hex='lease-3')):
-                with self.assertLogs('mvp.preview_cache', level='WARNING') as logs:
-                    with self.assertRaisesRegex(BackendError, r'HTTP 500'):
-                        preview_cache.build_project_preview(
-                            {'uid': 'uid-1'}, 'proj-1', b'video-bytes', b'audio-bytes', 5.0,
-                            volume=1.0, fade=0.0, keep_original=False, original_volume=1.0,
-                            source='selected',
-                        )
-        self.assertTrue(any('500' in entry for entry in logs.output))
-        self.assertTrue(ref.delete.called)
+                for status, released in ((403, True), (500, False), (504, False)):
+                    with self.subTest(status=status):
+                        ref.delete.reset_mock()
+                        post.return_value = SimpleNamespace(status_code=status)
+                        with self.assertLogs('mvp.preview_cache', level='WARNING') as logs:
+                            with self.assertRaisesRegex(BackendError, f'HTTP {status}'):
+                                preview_cache.build_project_preview(
+                                    {'uid': 'uid-1'}, 'proj-1', b'video-bytes', b'audio-bytes', 5.0,
+                                    volume=1.0, fade=0.0, keep_original=False, original_volume=1.0,
+                                    source='selected',
+                                )
+                        self.assertTrue(any(str(status) in entry for entry in logs.output))
+                        if released:
+                            ref.delete.assert_called_once_with(option={'last_update_time': 1})
+                        else:
+                            ref.delete.assert_not_called()
 
     def test_worker_service_runs_without_streamlit_installed(self):
         import base64

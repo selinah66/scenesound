@@ -248,7 +248,7 @@ python -m pytest -q
 
 Some tests need Streamlit/Firebase SDKs or local Firebase emulators. A skipped emulator test is not a live-service pass. Offline tests use simulated service/UI boundaries; the audio-reliability checks also exercise real local media conversion where tools are available.
 
-The GitHub Actions workflow at `.github/workflows/gemini.yml` runs SceneSound checks despite its inherited filename. The separate manual live-health workflow checks HTTP liveness. Neither a liveness response nor offline unit tests verifies the full hosted user journey. See [release verification](docs/RELEASE_VERIFICATION.md) for testing scope.
+The GitHub Actions workflow at `.github/workflows/gemini.yml` runs SceneSound checks despite its inherited filename. The Render health workflow checks the web app, auth gateway and preview worker every 30 minutes. See [monitoring setup](docs/RELEASE_SETUP.md#render-monitoring). Neither a liveness response nor offline unit tests verifies the full hosted user journey. See [release verification](docs/RELEASE_VERIFICATION.md) for testing scope.
 
 ## Known limitations
 

@@ -33,7 +33,9 @@ class RecoveryTests(TestCase):
         db = firestore.Client(project="demo-scenesound", credentials=AnonymousCredentials())
         self.addCleanup(db.close)
         self.db = db
-        self.enterContext(patch.dict(environ, {"SCENESOUND_DAILY_GENERATION_LIMIT": "unlimited"}))
+        self.enterContext(patch.dict(environ, {"SCENESOUND_DAILY_GENERATION_LIMIT": "unlimited",
+                                              "SCENESOUND_ERROR_GITHUB_ISSUE": "", "SCENESOUND_ALERT_WEBHOOK_URL": "",
+                                              "SCENESOUND_USAGE_GITHUB_TOKEN": ""}))
         for module in ("firebase_backend", "mvp.generation_jobs", "project_state", "cloud_storage"):
             self.enterContext(patch(f"{module}._clients", return_value=(None, db)))
         self.enterContext(patch("firebase_backend.require_user", side_effect=lambda session: session))
@@ -132,7 +134,61 @@ class RecoveryTests(TestCase):
         jobs.forget(self.session, self.project_id, self.read().update_time)
         self.assertEqual(self.read().to_dict()["status"], "dismissed")
 
-    def test_fifth_generation_succeeds_without_a_configured_limit(self):
+    def test_controlled_provider_timeout_delivers_one_alert(self):
+        from test_render_monitoring import local_alert_receiver
+
+        self.post.side_effect = StableAudioError("Submission timed out")
+        with local_alert_receiver() as (_, _, received):
+            jobs.submit(self.session, self.project_id, None, *REQUEST)
+            job = self.read().to_dict()
+            self.assertEqual(job["status"], "uncertain")
+            self.assertEqual(received, [{"text": f"SceneSound generation: {job['issue']}. Attempt {job['attempt_id']}."}])
+            with self.assertRaises(jobs.JobChanged):
+                jobs.submit(self.session, self.project_id, self.read().update_time, *REQUEST)
+            self.assertEqual(len(received), 1)
+            self.post.assert_called_once()
+
+    def test_provider_timeout_alerts_github_while_services_are_healthy(self):
+        from test_render_monitoring import local_alert_receiver
+        from tools.check_live_health import run
+        from requests import Response
+
+        self.post.side_effect = StableAudioError("Sensitive provider response")
+        accepted = Response()
+        accepted.status_code = 201
+        with local_alert_receiver() as (origin, _, webhooks), patch.dict(environ, {
+            "SCENESOUND_ERROR_GITHUB_ISSUE": "test-team/test-project#17",
+            "SCENESOUND_USAGE_GITHUB_ISSUE": "",
+            "SCENESOUND_USAGE_GITHUB_TOKEN": "local-test-token",
+        }), patch("requests.post", return_value=accepted) as comment:
+            self.assertTrue(run(origin, origin, retry_delay=0))
+            jobs.submit(self.session, self.project_id, None, *REQUEST)
+            job = self.read().to_dict()
+            with self.assertRaises(jobs.JobChanged):
+                jobs.submit(self.session, self.project_id, self.read().update_time, *REQUEST)
+            comment.assert_called_once_with(
+                "https://api.github.com/repos/test-team/test-project/issues/17/comments",
+                headers={"Authorization": "Bearer local-test-token"},
+                json={"body": f"SceneSound generation: Submission unconfirmed. Attempt {job['attempt_id']}."},
+                timeout=(3, 5), allow_redirects=False,
+            )
+            self.assertEqual(webhooks, [])
+            self.assertEqual(job["status"], "uncertain")
+            self.assertEqual(user_allowance(self.session)["used"], 1)
+            self.post.assert_called_once()
+
+    def test_unavailable_webhook_preserves_provider_error_and_quota(self):
+        from urllib.error import URLError
+
+        self.post.side_effect = StableAudioError("Submission timed out")
+        with patch.dict(environ, {"SCENESOUND_ALERT_WEBHOOK_URL": "https://example.invalid/test"}), \
+                patch("operations_alerts.urlopen", side_effect=URLError("offline")):
+            jobs.submit(self.session, self.project_id, None, *REQUEST)
+        self.assertEqual(self.read().to_dict()["status"], "uncertain")
+        self.assertEqual(user_allowance(self.session)["used"], 1)
+        self.post.assert_called_once()
+
+    def test_default_limit_blocks_fifth_generation_across_projects(self):
         environ.pop("SCENESOUND_DAILY_GENERATION_LIMIT")
         with patch("streamlit.secrets", {}):
             for _ in range(4):
@@ -148,15 +204,14 @@ generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain"
             app.session_state["project"] = {"id": self.project_id}
             app.run()
             generate = next(button for button in app.button if button.label == "Generate audio")
-            self.assertFalse(generate.disabled)
-            generate.click().run()
-            self.assertFalse(app.exception)
-            self.assertEqual(self.read().to_dict()["status"], "pending")
-            jobs.check(self.session, self.project_id, self.read().update_time, "key")
+            self.assertTrue(generate.disabled)
+            other_project = backend.create_project(self.session, "Member 5 quota test")
+            with self.assertRaisesRegex(BackendError, "daily generation limit"):
+                jobs.submit(self.session, other_project, None, *REQUEST)
             allowance = user_allowance(self.session)
-        self.assertIsNone(allowance["limit"])
-        self.assertEqual(allowance["used"], 5)
-        self.assertEqual(self.post.call_count, 5)
+        self.assertEqual(allowance["limit"], 4)
+        self.assertEqual(allowance["used"], 4)
+        self.assertEqual(self.post.call_count, 4)
         self.assertEqual(self.read().to_dict()["status"], "ready")
 
     def test_last_slot_is_atomic_across_projects_and_independent_for_other_users(self):
@@ -218,12 +273,12 @@ generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain"
         app = self.open_signed_in_project()
         app.checkbox(key="show_generation_admin").check().run()
         self.assertFalse(app.exception)
-        self.assertIn("Generation dashboard", [item.value for item in app.subheader])
+        self.assertIn("admin_readiness", [button.key for button in app.button])
         profile.update({"role": "client"})
         with self.assertRaises(BackendError):
             admin_report(self.session)
         app.run()
-        self.assertNotIn("Generation dashboard", [item.value for item in app.subheader])
+        self.assertNotIn("admin_readiness", [button.key for button in app.button])
 
     def test_new_utc_day_has_a_fresh_allowance(self):
         self.enterContext(patch.dict(environ, {"SCENESOUND_DAILY_GENERATION_LIMIT": "1"}))
@@ -237,6 +292,7 @@ generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain"
     def open_signed_in_project(self, page="generate"):
         app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20)
         app.secrets["STABILITY_API_KEY"] = "test-key"
+        app.secrets["SCENESOUND_REQUIRE_HTTPONLY_COOKIE"] = True
         app.session_state["firebase_session"] = self.session
         app.session_state["firebase_user_id"] = self.session["uid"]
         app.session_state["active_project_id"] = self.project_id
@@ -283,6 +339,7 @@ generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain"
         audio = (ROOT / "examples/scenesound_generated.mp3").read_bytes()
         self.fetch.return_value = audio
         scene = self.open_signed_in_project("scene")
+        scene.text_area(key=f"{self.project_id}_brief_scene").set_value("Rain on pavement with distant traffic.")
         self.click(scene, "Create prompt")
         first = self.open_signed_in_project()
         self.click(first, "Generate audio")
@@ -290,7 +347,7 @@ generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain"
 
         reopened = self.open_signed_in_project()  # New session with only the account and project selected.
         self.click(reopened, "Check generation status")
-        self.assertTrue(reopened.get("audio"))
+        self.assertTrue(any('id="audio"' in item.proto.srcdoc for item in reopened.get("iframe")))
         self.save.assert_called_once()
         self.assertEqual(self.read().to_dict()["media_id"], "saved-media")
 
@@ -298,6 +355,7 @@ generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain"
         with patch("generation_ui.load_media", return_value={"id": "saved-media", "data": audio}) as load:
             self.click(restored, "Open completed audio")
             load.assert_called_once_with(self.session, self.project_id, "saved-media")
-        self.assertTrue(restored.get("audio"))
+        self.assertTrue(any('id="audio"' in item.proto.srcdoc for item in restored.get("iframe")))
+        self.assertEqual(user_allowance(self.session)["used"], 1)
         self.post.assert_called_once()
         self.fetch.assert_called_once_with(PROVIDER_ID, "test-key")

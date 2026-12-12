@@ -10,6 +10,7 @@ import gc
 import os
 import secrets
 
+from operations_alerts import notify
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from firebase_admin import firestore
@@ -114,6 +115,7 @@ def _process_preview(payload: RenderPreviewRequest) -> None:
             option=guard,
         )
     except (PreviewError, CloudStorageError, ValueError) as error:
+        notify("SceneSound preview worker: media processing failed.")
         try:
             ref.update(
                 {
@@ -126,6 +128,7 @@ def _process_preview(payload: RenderPreviewRequest) -> None:
         except GoogleAPICallError:
             pass
     except Exception:
+        notify("SceneSound preview worker: unexpected render failure.")
         try:
             ref.update(
                 {

@@ -17,6 +17,7 @@ from firebase_backend import BackendError, _clients, get_project
 from scene_preview import PreviewError, create_preview
 
 logger = logging.getLogger(__name__)
+WORKER_WAIT_SECONDS = 190
 
 
 def worker_url():
@@ -43,7 +44,7 @@ def _claim(transaction, ref, uid, project_id, lease_id):
     return None
 
 
-def _render_via_worker(session, ref, lease_id, owner_id, project_id, cache_key,
+def _render_via_worker(session, ref, guard, lease_id, owner_id, project_id, cache_key,
                        video, audio, duration, *, volume, fade, keep_original,
                        original_volume, source, prompt, video_media_id=None):
     url = worker_url()
@@ -64,6 +65,10 @@ def _render_via_worker(session, ref, lease_id, owner_id, project_id, cache_key,
         "video_media_id": video_media_id,
         "video_b64": None if video_media_id else base64.b64encode(video).decode("ascii"),
     }
+    retry_guidance = (
+        "Reopen this preview with the same settings. "
+        "If the worker stopped, retry after the six-minute reservation expires."
+    )
     try:
         response = requests.post(
             f"{url}/render-preview",
@@ -72,14 +77,21 @@ def _render_via_worker(session, ref, lease_id, owner_id, project_id, cache_key,
             timeout=(15, 75),
         )
     except requests.RequestException:
-        raise BackendError("The preview worker could not be reached. Please try again.") from None
+        raise BackendError(f"Worker acceptance is unconfirmed. {retry_guidance}") from None
     if response.status_code not in (200, 202):
-        logger.warning("Preview worker rejected job (HTTP %s).", response.status_code)
+        logger.warning("Preview dispatch returned HTTP %s.", response.status_code)
+        # Only these pre-dispatch rejections establish that no task was queued.
+        if response.status_code not in (400, 401, 403, 404, 405, 409, 413, 422):
+            raise BackendError(f"Worker acceptance is unconfirmed (HTTP {response.status_code}). {retry_guidance}")
+        try:
+            ref.delete(option=guard)
+        except GoogleAPICallError:
+            pass  # Another checker may already have replaced this reservation.
         raise BackendError(
             f"The preview worker rejected this job (HTTP {response.status_code}). Check worker configuration."
         )
 
-    deadline = time.monotonic() + 190
+    deadline = time.monotonic() + WORKER_WAIT_SECONDS
     while time.monotonic() < deadline:
         time.sleep(1.0)
         snap = ref.get()
@@ -94,7 +106,7 @@ def _render_via_worker(session, ref, lease_id, owner_id, project_id, cache_key,
             except Exception:
                 pass
             raise PreviewError(current["error"])
-    raise PreviewError("Creating the preview timed out in the worker. Try a shorter clip.")
+    raise PreviewError(f"The worker may still be rendering. {retry_guidance}")
 
 
 def db_guard(ref, snap):
@@ -116,15 +128,17 @@ def build_project_preview(session, project_id, video, audio, duration, *, volume
     if (reservation.to_dict() or {}).get("lease_id") != lease_id:
         raise BackendError("Another session is preparing this preview. Check again shortly.")
     guard = db.write_option(last_update_time=reservation.update_time)
+    if worker_url():
+        # After dispatch, the worker owns the reservation. A web timeout must
+        # leave it available for the worker to publish its finished media ID.
+        return _render_via_worker(
+            session, ref, guard, lease_id, project["owner_id"], project_id, key,
+            video, audio, duration, volume=volume, fade=fade,
+            keep_original=keep_original, original_volume=original_volume,
+            source=source, prompt=prompt, video_media_id=video_media_id,
+        )
     data = None
     try:
-        if worker_url():
-            return _render_via_worker(
-                session, ref, lease_id, project["owner_id"], project_id, key,
-                video, audio, duration, volume=volume, fade=fade,
-                keep_original=keep_original, original_volume=original_volume,
-                source=source, prompt=prompt, video_media_id=video_media_id,
-            )
         data = create_preview(video, audio, duration, soundtrack_volume=volume, fade_out=fade,
                               keep_source_audio=keep_original, source_volume=original_volume)
         media_id = save_video(session, project_id, data, filename=f"scenesound_{source}_preview.mp4",

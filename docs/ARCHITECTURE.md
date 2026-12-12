@@ -77,8 +77,9 @@ flowchart LR
 | **Firestore** | `projects/{project_id}/preview_cache/{key}` | Worker lease (`lease_id`, `lease_until`), `media_id`, or `error` |
 | **Firestore** | `generation_attempts/{attempt_id}` | Audit history of AI generation submissions (`owner_id`, `status`, `charged`) |
 | **Firestore** | `generation_daily_usage/{day}_{uid_hash}` | Per-user daily UTC generation counter (`used`) |
+| **Firestore** | `provider_usage_events/{event_id}`, `provider_usage_completions/{attempt_id}` | Per-call telemetry and first-receipt credit estimates |
 | **Cloud Storage** | `users/{uid}/projects/{pid}/media/{id}.{ext}` | Private `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.mp4` files |
 
 ## Team Inputs & Pending Confirmations *(Placeholders)*
 - **Member 3 (Storage, Uploads & Video Worker Inputs):** `[FILL IN: Confirm whether uploads stay server-proxied through cloud_storage.py or move to direct-to-bucket short-lived signed URLs, and note any MP4/audio constraints.]`
-- **Member 5 (Generation Jobs, Deployment & Operations Inputs):** `[FILL IN: Confirm worker timeout/retry policy, production daily generation limit, error alerting setup, and uptime monitoring.]`
+- **Member 5 (generation and operations).** The Render Blueprint sets four generations per verified user per UTC day. The deployed value and shared provider budget require release verification. Stable Audio processes generation asynchronously. The FFmpeg worker uses a six-minute preview reservation. The web caller waits up to 190 seconds after acceptance and retains the reservation on an ambiguous dispatch or polling timeout. Matching retries reuse the result or can reclaim an expired lease. GitHub Actions checks all three health endpoints at minutes 07 and 37. Runtime errors can post to a separate subscribed issue. [Worker and generation decisions](DECISIONS.md) · [Alert setup](RELEASE_SETUP.md#render-monitoring)

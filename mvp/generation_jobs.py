@@ -3,6 +3,8 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
+from operations_alerts import notify
+
 from firebase_admin import firestore
 from google.api_core.exceptions import FailedPrecondition, GoogleAPICallError, NotFound
 
@@ -12,6 +14,7 @@ from mvp.generation_usage import daily_limit, daily_ref, utc_day
 from mvp.audio import StableAudioError, fetch_audio_result, start_audio_generation
 from audio_metadata import version_metadata
 from mvp.prompts import validate_prompt
+from mvp.provider_usage import observe
 
 
 ACTIVE = {"submitting", "pending", "uncertain"}
@@ -75,9 +78,13 @@ def _write(snapshot, fields):
         if fields.get("charged") is False and job["charged"]:
             batch.update(daily_ref(db, job["owner_id"], job["day"]), {"used": firestore.Increment(-1)})
     try:
-        return batch.commit()[0].update_time
+        written_at = batch.commit()[0].update_time
     except (FailedPrecondition, NotFound):
         raise JobChanged("The generation changed in another session. Reload its status.") from None
+    issue = fields.get("issue")
+    if issue and issue != job.get("issue"):
+        notify(f"SceneSound generation: {issue}. Attempt {job.get('attempt_id', 'unknown')}.")
+    return written_at
 
 
 def _current(session, project_id, expected_time):
@@ -126,9 +133,13 @@ def submit(session, project_id, expected_time, prompt, duration, signature, api_
         rejected = isinstance(error, ValueError) or getattr(error, "status_code", None) in (
             400, 401, 402, 403, 404, 413, 422, 429,
         )
-        _write(reserved, {"status": "failed" if rejected else "uncertain", "message": str(error),
-                          "issue": "Submission rejected" if rejected else "Submission unconfirmed",
-                          "charged": not rejected})
+        try:
+            _write(reserved, {"status": "failed" if rejected else "uncertain", "message": str(error),
+                              "issue": "Submission rejected" if rejected else "Submission unconfirmed",
+                              "charged": not rejected})
+        finally:
+            if isinstance(error, StableAudioError):
+                observe(job, "Submission", "Rejected" if rejected else "Unconfirmed")
         return
     accepted = {"status": "pending", "provider_id": provider_id}
     try:
@@ -145,6 +156,8 @@ def submit(session, project_id, expected_time, prompt, duration, signature, api_
         if current.get("status") != "submitting":
             raise JobChanged("The generation changed in another session.") from None
         _write(latest, accepted)
+    finally:
+        observe(job, "Submission", "Accepted")
 
 
 def check_in_progress(job):
@@ -175,12 +188,14 @@ def check(session, project_id, expected_time, api_key):
     job = snapshot.to_dict()
     try:
         audio = fetch_audio_result(job["provider_id"], api_key)
+        observe(job, "Status check", "Processing" if audio is None else "Audio received")
         if audio is None:
             _write(snapshot, {"check_until": None, "issue": ""})
             return None
         media_id = save_audio(session, project_id, audio, prompt=job["prompt"], duration=job["duration"],
                               metadata=version_metadata(job))
     except StableAudioError as error:
+        observe(job, "Status check", "Lookup failed")
         fields = {"check_until": None, "issue": "Status check interrupted"}
         if error.status_code == 404:
             fields.update(status="failed", message=str(error), issue="Provider result unavailable")

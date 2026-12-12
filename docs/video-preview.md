@@ -23,7 +23,7 @@ The active main preview path is `video_preview_ui.py` → `mvp/preview_cache.py`
 | Output/cache | Private cache keyed by footage, audio, settings and renderer version; repeated matching renders can reuse output. |
 | AI cost | Uses existing audio; no new audio generation is submitted. |
 
-If rendering succeeds but its private cache save fails, the local result can still be played/downloaded. Fallback automatic saving is attempted; if it fails, the user can retry saving the same file. Rendering reservations/timeouts and errors are not a promise of uninterrupted service.
+If rendering succeeds but its private cache save fails, the local result can still be played/downloaded. Fallback automatic saving is attempted; if it fails, the user can retry saving the same file. After a worker timeout, reopen the preview with the same settings. A live worker can still finish and publish its media ID. If the worker restarted before saving, retry after the six-minute lease expires. [Worker decision and restart test](RELEASE_VERIFICATION.md)
 
 ## Optional editor and comparison
 
