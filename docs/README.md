@@ -6,6 +6,7 @@ The root [README](../README.md) introduces the integrated final product and its 
 | --- | --- |
 | [User flow](USER_FLOW.md) | Sign-in, email verification, projects, the three-step studio, optional editing/comparison, autosaving, login restoration, and browser checks. |
 | [Release setup](RELEASE_SETUP.md) | Local installation, private configuration, and Streamlit deployment. |
+| [Firestore setup, changes & backups](FIRESTORE_SETUP.md) | Firestore initialization, collection schema, rules/index changes, and backup/restore verification. |
 | [HttpOnly + Secure cookie guide](HTTPONLY_COOKIE_AUTH.md) | Why Streamlit Community Cloud uses `sessionStorage` and how to switch to `HttpOnly` + `Secure` cookies behind an HTTPS auth proxy. |
 | [Release verification](RELEASE_VERIFICATION.md) | Offline checks, broader pytest coverage, emulator setup, and verification limits. |
 | [Demo checklist](TEAM_DEMO_CHECKLIST.md) | Website/phone rehearsal, QR access, and recorded fallback preparation. |
