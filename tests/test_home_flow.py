@@ -470,6 +470,82 @@ class HomeAccountTests(TestCase):
             auth2.require_workspace(home_page='home-page')
         self.assertEqual(ui2.visited, 'home-page')
 
+    def test_profile_display_name_update_and_password_reset_controls(self):
+        ui = self.setup_ui(True)
+        ui.session_state['active_project_id'] = 'p'
+        ui.values['profile_display_name_input'] = 'Selina H'
+        ui.clicks.add('Save name')
+        auth, backend, deps = account(ui)
+        backend.update_display_name = Mock()
+        with patch.dict(sys.modules, deps), self.assertRaises(Rerun):
+            auth.require_workspace(home_page='home-page')
+        backend.update_display_name.assert_called_once_with(ui.session_state['firebase_session'], 'Selina H')
+
+        ui_login = self.setup_ui(False)
+        ui_login.values['account_reset_email'] = 'user@example.test'
+        ui_login.clicks.add('Send reset link')
+        auth_login, backend_login, deps_login = account(ui_login)
+        backend_login.send_password_reset_email = Mock(return_value='Reset link sent.')
+        with patch.dict(sys.modules, deps_login), self.assertRaises(Rerun):
+            auth_login._login_form(ui_login)
+        backend_login.send_password_reset_email.assert_called_once_with('user@example.test')
+        self.assertEqual(ui_login.session_state['account_notice'], 'Reset link sent.')
+
+    def test_upload_and_page_rate_limiting_and_auth_gateway_reset(self):
+        import asyncio
+        import auth_gateway
+        import cloud_storage
+        import rate_limits
+
+        rate_limits.upload_limiter.reset()
+        rate_limits.page_limiter.reset()
+        self.addCleanup(rate_limits.upload_limiter.reset)
+        self.addCleanup(rate_limits.page_limiter.reset)
+
+        # Upload rate limit: 10 uploads/min per user in cloud_storage._save, isolated per owner.
+        with patch.object(cloud_storage, '_context', side_effect=lambda sess, pid: (sess['uid'], 'app', 'db')), \
+             patch.object(cloud_storage, '_save_for_owner', return_value='media-id'):
+            for _ in range(rate_limits.UPLOAD_LIMIT_PER_MINUTE):
+                self.assertEqual(
+                    cloud_storage.save_audio({'uid': 'u1'}, 'p1', b'data', 'a.mp3'),
+                    'media-id',
+                )
+            with self.assertRaisesRegex(cloud_storage.CloudStorageError, 'upload limit'):
+                cloud_storage.save_audio({'uid': 'u1'}, 'p1', b'data', 'a.mp3')
+            # Another user is unaffected.
+            self.assertEqual(
+                cloud_storage.save_audio({'uid': 'u2'}, 'p2', b'data', 'a.mp3'),
+                'media-id',
+            )
+
+        # Page-request rate limit: sliding window resets after 60s and throttles auth_gateway middleware.
+        t0 = 1000.0
+        for i in range(rate_limits.PAGE_LIMIT_PER_MINUTE):
+            rate_limits.check_page_rate_limit('ip:203.0.113.5', now=t0 + i * 0.1)
+        with self.assertRaises(rate_limits.RateLimitExceeded):
+            rate_limits.check_page_rate_limit('ip:203.0.113.5', now=t0 + 20.0)
+        # After 60 seconds, the window recovers.
+        rate_limits.check_page_rate_limit('ip:203.0.113.5', now=t0 + 61.0)
+
+        # Auth gateway reset endpoint + 429 response.
+        with patch.object(auth_gateway, 'send_password_reset_email', return_value='Reset email sent.') as reset_mock:
+            res = auth_gateway.reset_password('person@example.test')
+            self.assertEqual(res.status_code, 200)
+            self.assertIn('Reset email sent.', res.body.decode())
+            reset_mock.assert_called_once_with('person@example.test')
+
+        req = SimpleNamespace(
+            url=SimpleNamespace(path='/auth/login'),
+            headers={'accept': 'application/json', 'x-forwarded-for': '198.51.100.7'},
+            client=SimpleNamespace(host='127.0.0.1'),
+        )
+        for _ in range(rate_limits.PAGE_LIMIT_PER_MINUTE):
+            rate_limits.check_page_rate_limit('198.51.100.7')
+        async def _unused(_r):
+            raise AssertionError('should be rate limited')
+        throttled = asyncio.run(auth_gateway._rate_limit_requests(req, _unused))
+        self.assertEqual(throttled.status_code, 429)
+
 
 class PromptFlowTests(TestCase):
     def scene(self, has_prompt=False):

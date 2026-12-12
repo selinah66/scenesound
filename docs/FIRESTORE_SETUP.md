@@ -127,3 +127,10 @@ SceneSound supports two layers of backup/restore: **portable project ZIP archive
      --project=<your-staging-project-id>
    ```
 3. Confirm restored collections (`profiles`, `projects`, `generation_attempts`, `generation_daily_usage`) are readable via `firebase_backend.py` in the staging project.
+
+### C. Recorded backup/restore verification results
+
+| Check | Status | Notes |
+| --- | --- | --- |
+| **Offline project ZIP export + restore into separate project ID** (`tests/test_release_backend.py`: `test_export_and_restore_into_separate_test_project`, `test_backup_validates_all_files_before_creating_project`, `test_bad_checksum_is_rejected`, `test_backup_cannot_restore_roles_or_ownership`) | **PASSED (simulated backend)** | Verified `export_project` → `inspect_backup` (SHA-256 + no secrets/roles) → `restore_project` creates a distinct `restored_id` without overwriting the source project, restores workspace state, library bins/names, and media, and blocks cross-user export. |
+| **Live Firebase project ZIP round-trip & `gcloud` Firestore export/import into staging** | **NOT RUN in devcontainer** | Requires live Firebase service-account credentials and `gcloud` CLI; run Section 4A step 2 and 4B steps 1–3 against a staging project and record the commit/date here. |

@@ -1,5 +1,6 @@
 """SceneSound: public home, a three-step studio and optional audio tools."""
 from pathlib import Path
+from uuid import uuid4
 import streamlit as st
 from audio_catalog import audio_records
 from comparison_ui import remember_completed
@@ -10,6 +11,7 @@ from firebase_backend import BackendError
 from project_state import initialize, sync
 from project_tools_ui import show_project_tools
 from media_ui import show_saved_media
+from rate_limits import RateLimitExceeded, check_page_rate_limit, request_visitor_key
 from studio_pages import home, scene, generate, preview, edit, compare, revisions
 from studio_state import inputs
 from ui.components import intro, closing, load_styles
@@ -18,6 +20,13 @@ from video_preview_ui import inspect_uploaded_video
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title='SceneSound · Sound studio', page_icon='🎬', layout='wide')
 load_styles(ROOT)
+_visitor_fallback = st.session_state.get('firebase_user_id') or st.session_state.setdefault('_rate_limit_visitor', uuid4().hex)
+_visitor_key = request_visitor_key(getattr(getattr(st, 'context', None), 'headers', None), fallback=_visitor_fallback)
+try:
+    check_page_rate_limit(_visitor_key)
+except RateLimitExceeded as _rate_error:
+    st.error(str(_rate_error))
+    st.stop()
 auth_ready = sync_browser_session(st.session_state)
 project = None
 pages = {

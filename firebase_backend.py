@@ -61,6 +61,9 @@ def _clients():
 
 
 def _firebase_api_key(missing_message="Add web_api_key inside your existing [firebase] Secrets section."):
+    env_key = os.environ.get("FIREBASE_WEB_API_KEY")
+    if isinstance(env_key, str) and env_key.strip():
+        return env_key.strip()
     import streamlit as st
 
     try:
@@ -187,6 +190,34 @@ def send_verification_email(id_token):
         if "TOO_MANY_ATTEMPTS_TRY_LATER" in message:
             raise BackendError("Too many verification emails were requested. Wait a few minutes, check your spam folder, and try again.")
         raise BackendError("Could not send the verification email. Sign in again to request a new link.")
+
+
+def send_password_reset_email(email):
+    """Send a Firebase password-reset email without revealing whether the address exists."""
+    if not isinstance(email, str) or "@" not in email or len(email.strip()) > 254:
+        raise BackendError("Enter a valid email address.")
+    api_key = _firebase_api_key("Password reset is unavailable. Ask the team to check Firebase configuration.")
+    cleaned = email.strip()
+    try:
+        response = requests.post(
+            "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode",
+            params={"key": api_key},
+            json={"requestType": "PASSWORD_RESET", "email": cleaned},
+            timeout=(5, 20),
+        )
+    except requests.RequestException:
+        raise BackendError("Could not reach Firebase Authentication. Try again later.") from None
+    if response.status_code != 200:
+        message = ""
+        try:
+            message = str(response.json().get("error", {}).get("message", ""))
+        except Exception:
+            message = ""
+        if "TOO_MANY_ATTEMPTS_TRY_LATER" in message:
+            raise BackendError("Too many password reset requests. Wait a few minutes and try again.")
+        if "EMAIL_NOT_FOUND" not in message:
+            raise BackendError("Could not send password reset email. Check Firebase configuration.")
+    return "If an account exists for that email, a password reset link has been sent."
 
 
 def is_email_verified(id_token):

@@ -200,6 +200,28 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(files[0][1],b'audio')
         self.assertNotIn('owner_id',manifest)
         self.assertNotIn('session',manifest)
+    def test_export_and_restore_into_separate_test_project(self):
+        self.state.save_document(self.user,'p',{'brief':{'prompt':'Rain on glass'}},None)
+        self.state.save_document(self.user,'p',{'bins':[['unsorted','Unsorted'],['rain','Rain']],'assignments':{'g1':'rain'},'names':{'g1':'Wet street'}},None,'library')
+        self.media.append({'id':'media1','size_bytes':5})
+        self.cloud.load_media.return_value={'id':'media1','filename':'take.mp3','mime':'audio/mpeg','kind':'audio','source':'generated','prompt':'Rain on glass','duration':10,'data':b'audio'}
+        self.cloud.save_audio.return_value='restored-media-1'
+        backup=self.backup_module()
+        archive=backup.export_project(self.user,'p')
+        with self.assertRaisesRegex(BackendError,'access denied'):
+            backup.export_project({'uid':'B'},'p')
+        manifest,files=backup.inspect_backup(archive)
+        self.assertEqual(len(files),1)
+        self.assertNotIn('owner_id',manifest)
+        restored_id=backup.restore_project(self.user,archive,title='Backup Restore Verification')
+        self.assertNotEqual(restored_id,'p')
+        self.assertEqual(self.owners[restored_id],'A')
+        restored_state,_=self.state.load_document(self.user,restored_id)
+        restored_library,_=self.state.load_document(self.user,restored_id,'library')
+        self.assertEqual(restored_state['brief']['prompt'],'Rain on glass')
+        self.assertEqual(restored_library['names']['g1'],'Wet street')
+        self.cloud.save_audio.assert_called_once()
+        self.assertEqual(self.cloud.save_audio.call_args.args[:2],(self.user,restored_id))
 
 class JobValidationTests(unittest.TestCase):
     def test_invalid_requests_are_rejected_before_reservation_or_provider(self):

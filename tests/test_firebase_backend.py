@@ -436,6 +436,101 @@ class OwnershipTests(unittest.TestCase):
             session = backend.sign_in("B@example.test", "good-password")
         self.assertEqual(backend.require_user(session)["uid"], "B")
 
+    def test_two_clients_and_admin_security_matrix(self):
+        # Set up two client accounts (A, B) and a third user (C) bootstrapped as first admin.
+        self.claims["C"] = {
+            "uid": "C",
+            "email": "C@example.test",
+            "email_verified": True,
+            "exp": int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp()),
+        }
+        admin_session = {"id_token": "C", "session_token": "secret-session-C"}
+        backend._session_ref(self.db, admin_session["session_token"]).set({
+            "uid": "C", "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+        })
+        self.db.collection("profiles").document("C").set({"display_name": "Admin C", "role": "client"})
+        boot = backend.bootstrap_first_admin("C@example.test")
+        self.assertEqual(boot["role"], "admin")
+
+        # Privacy: clients are isolated from each other, and admin cannot bypass project ownership.
+        proj_a = backend.create_project(self.sessions["A"], "Client A Scene")
+        proj_b = backend.create_project(self.sessions["B"], "Client B Scene")
+        with self.assertRaisesRegex(backend.BackendError, "access denied"):
+            backend.get_project(self.sessions["B"], proj_a)
+        with self.assertRaisesRegex(backend.BackendError, "access denied"):
+            backend.get_project(self.sessions["A"], proj_b)
+        with self.assertRaisesRegex(backend.BackendError, "access denied"):
+            backend.get_project(admin_session, proj_a)
+
+        # Unauthorized access: clients (even with forged client fields) are denied admin actions.
+        forged_client = {**self.sessions["A"], "role": "admin", "uid": "C"}
+        for action in (
+            lambda: backend.require_admin(forged_client),
+            lambda: backend.list_users_for_admin(self.sessions["B"]),
+            lambda: backend.set_user_role(self.sessions["A"], "B", "admin"),
+            lambda: backend.set_user_disabled(self.sessions["B"], "A", True),
+            lambda: backend.list_admin_audit_logs(self.sessions["A"]),
+        ):
+            with self.assertRaisesRegex(backend.BackendError, "Admin access required"):
+                action()
+
+        # Role promotion and demotion: demoted user loses admin access on the very next check.
+        backend.set_user_role(admin_session, "B", "admin")
+        self.assertEqual(len(backend.list_users_for_admin(self.sessions["B"])), 3)
+        backend.set_user_role(admin_session, "B", "client")
+        with self.assertRaisesRegex(backend.BackendError, "Admin access required"):
+            backend.list_users_for_admin(self.sessions["B"])
+
+        # Disabled account: revokes tokens, clears server sessions, and blocks require_user & sign_in.
+        backend.set_user_disabled(admin_session, "B", True)
+        backend.auth.revoke_refresh_tokens.assert_called_with("B", app="app")
+        self.assertFalse(backend._session_ref(self.db, self.sessions["B"]["session_token"]).get().exists)
+        with self.assertRaisesRegex(backend.BackendError, "disabled"):
+            backend.require_user(self.sessions["B"])
+        backend.requests.post.return_value = Mock(status_code=200, json=lambda: {"idToken": "B"})
+        st = types.SimpleNamespace(secrets={"firebase": {"web_api_key": "public-project-key"}})
+        with patch.dict(sys.modules, {"streamlit": st}):
+            with self.assertRaisesRegex(backend.BackendError, "disabled"):
+                backend.sign_in("B@example.test", "good-password")
+        backend.set_user_disabled(admin_session, "B", False)
+        with patch.dict(sys.modules, {"streamlit": st}):
+            re_signed = backend.sign_in("B@example.test", "good-password")
+        self.assertEqual(backend.require_user(re_signed)["uid"], "B")
+
+        # Logout, expired session, and revoked HttpOnly cookie invalidation.
+        backend.sign_out(self.sessions["A"])
+        with self.assertRaises(backend.BackendError):
+            backend.get_project(self.sessions["A"], proj_a)
+        backend._session_ref(self.db, re_signed["session_token"]).update({
+            "expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
+        })
+        with self.assertRaises(backend.BackendError):
+            backend.require_user(re_signed)
+        backend.auth.create_session_cookie.return_value = "admin-cookie"
+        backend.auth.verify_session_cookie.side_effect = lambda cookie, **kw: self.claims["C"]
+        cookie = backend.create_session_cookie("C", expires_in_seconds=3600)
+        self.assertEqual(backend.require_admin({"session_cookie": cookie})["uid"], "C")
+        backend.sign_out({"session_cookie": cookie})
+        with self.assertRaisesRegex(backend.BackendError, "session has ended"):
+            backend.require_admin({"session_cookie": cookie})
+
+    def test_password_reset_does_not_leak_unregistered_email(self):
+        st = types.SimpleNamespace(secrets={"firebase": {"web_api_key": "public-project-key"}})
+        backend.requests.post.side_effect = None
+        backend.requests.post.return_value = Mock(status_code=200, json=lambda: {"email": "a@example.test"})
+        with patch.dict(sys.modules, {"streamlit": st}):
+            msg_ok = backend.send_password_reset_email("a@example.test")
+        backend.requests.post.return_value = Mock(
+            status_code=400,
+            json=lambda: {"error": {"message": "EMAIL_NOT_FOUND"}},
+        )
+        with patch.dict(sys.modules, {"streamlit": st}):
+            msg_missing = backend.send_password_reset_email("missing@example.test")
+        self.assertEqual(msg_ok, msg_missing)
+        with patch.dict(sys.modules, {"streamlit": st}):
+            with self.assertRaisesRegex(backend.BackendError, "valid email"):
+                backend.send_password_reset_email("not-an-email")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,7 @@ WORKDIR /app
 COPY requirements-worker.txt ./
 RUN pip install --no-cache-dir -r requirements-worker.txt
 
-COPY worker_service.py scene_preview.py cloud_storage.py firebase_backend.py audio_metadata.py ./
+COPY worker_service.py scene_preview.py cloud_storage.py firebase_backend.py audio_metadata.py rate_limits.py ./
 
 EXPOSE 10000
 

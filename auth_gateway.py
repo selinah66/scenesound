@@ -18,15 +18,36 @@ from firebase_backend import (
     EmailNotVerifiedError,
     LoginRateLimitError,
     create_session_cookie,
+    send_password_reset_email,
     send_verification_email,
     sign_in,
     sign_out,
     sign_up,
 )
+from rate_limits import RateLimitExceeded, check_page_rate_limit
 
 DEFAULT_MAX_AGE_SECONDS = 43200  # 12 hours
 
 app = FastAPI(title="SceneSound Auth Gateway", docs_url=None, redoc_url=None)
+
+
+@app.middleware("http")
+async def _rate_limit_requests(request: Request, call_next):
+    if request.url.path != "/auth/health":
+        visitor = _client_ip(request) or "anonymous"
+        try:
+            check_page_rate_limit(visitor)
+        except RateLimitExceeded as error:
+            wants_json = "application/json" in request.headers.get("accept", "")
+            headers = {"Retry-After": "60", "Cache-Control": "no-store"}
+            if wants_json:
+                return JSONResponse({"detail": str(error)}, status_code=429, headers=headers)
+            return HTMLResponse(
+                _render_auth_page(mode="signin", error=str(error)),
+                status_code=429,
+                headers=headers,
+            )
+    return await call_next(request)
 
 
 def _cookie_secure() -> bool:
@@ -67,6 +88,7 @@ def _render_auth_page(
     pending_verification: dict | None = None,
 ) -> str:
     is_signup = mode == "signup"
+    is_reset = mode == "reset"
     safe_email = html.escape(email)
     safe_name = html.escape(display_name)
     banner_html = ""
@@ -98,10 +120,20 @@ def _render_auth_page(
         </div>
         """
 
-    signin_active = "active" if not is_signup else ""
+    signin_active = "active" if mode == "signin" else ""
     signup_active = "active" if is_signup else ""
-    form_html = (
-        f"""
+    if is_reset:
+        form_html = f"""
+        <form method="post" action="/auth/reset-password">
+          <label>Email
+            <input type="email" name="email" maxlength="254" value="{safe_email}" required autocomplete="email" />
+          </label>
+          <button type="submit" class="primary">Send reset link</button>
+          <p class="hint">We will send a password reset email if an account exists for this address.</p>
+        </form>
+        """
+    elif is_signup:
+        form_html = f"""
         <form method="post" action="/auth/signup">
           <label>Display name (optional)
             <input type="text" name="display_name" maxlength="80" value="{safe_name}" autocomplete="name" />
@@ -119,8 +151,8 @@ def _render_auth_page(
           <p class="hint">Use at least 8 characters. Email verification is required before signing in.</p>
         </form>
         """
-        if is_signup
-        else f"""
+    else:
+        form_html = f"""
         <form method="post" action="/auth/login">
           <label>Email
             <input type="email" name="email" maxlength="254" value="{safe_email}" required autocomplete="email" />
@@ -129,16 +161,16 @@ def _render_auth_page(
             <input type="password" name="password" required autocomplete="current-password" />
           </label>
           <button type="submit" class="primary">Sign in</button>
+          <p class="hint"><a href="/auth/login?mode=reset" style="color:#93c5fd;text-decoration:none;">Forgot password?</a></p>
         </form>
         """
-    )
 
     return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SceneSound · {"Create account" if is_signup else "Sign in"}</title>
+  <title>SceneSound · {"Reset password" if is_reset else ("Create account" if is_signup else "Sign in")}</title>
   <style>
     :root {{ color-scheme: dark light; font-family: system-ui, -apple-system, sans-serif; }}
     body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f172a; color: #f8fafc; padding: 1.5rem; }}
@@ -187,7 +219,7 @@ def health() -> dict[str, bool]:
 @app.get("/auth/login", response_class=HTMLResponse)
 def login_page(mode: str = "signin", signed_out: str = "") -> HTMLResponse:
     notice = "You have signed out." if signed_out == "1" else ""
-    resolved_mode = "signup" if mode == "signup" else "signin"
+    resolved_mode = mode if mode in {"signin", "signup", "reset"} else "signin"
     return _no_store(HTMLResponse(_render_auth_page(mode=resolved_mode, notice=notice)))
 
 
@@ -335,6 +367,24 @@ def resend_verification(
             notice=f"Verification email sent to {email.strip()}. Check your inbox and spam folder.",
             email=email.strip(),
             pending_verification={"email": email.strip(), "id_token": id_token},
+        )
+    )
+
+
+@app.post("/auth/reset-password", response_class=HTMLResponse)
+def reset_password(email: str = Form("")) -> HTMLResponse:
+    try:
+        notice = send_password_reset_email(email)
+    except BackendError as error:
+        return _no_store(
+            HTMLResponse(
+                _render_auth_page(mode="reset", error=str(error), email=email.strip()),
+                status_code=400,
+            )
+        )
+    return _no_store(
+        HTMLResponse(
+            _render_auth_page(mode="signin", notice=notice, email=email.strip()),
         )
     )
 

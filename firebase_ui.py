@@ -219,6 +219,7 @@ def _login_form(slot):
                 <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin:0.5rem 0 0.75rem;">
                   <a href="/auth/login" target="_top" style="display:inline-block;padding:0.55rem 1rem;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-weight:600;">Sign in</a>
                   <a href="/auth/login?mode=signup" target="_top" style="display:inline-block;padding:0.55rem 1rem;border-radius:8px;border:1px solid rgba(148,163,184,0.45);color:inherit;text-decoration:none;font-weight:600;">Create account</a>
+                  <a href="/auth/login?mode=reset" target="_top" style="display:inline-block;padding:0.55rem 0.75rem;color:inherit;text-decoration:underline;font-weight:500;">Forgot password?</a>
                 </div>
                 """
             )
@@ -259,6 +260,20 @@ def _login_form(slot):
             if creating else "Welcome back! Sign in to open your projects. "
             "New to SceneSound? Choose Create account."
         )
+        reset_fn = getattr(firebase_backend, "send_password_reset_email", None)
+        reset_email = ""
+        reset_submitted = False
+        if not creating and callable(reset_fn):
+            with st.expander("Forgot password?"):
+                with st.form("account_password_reset", clear_on_submit=True):
+                    reset_email = st.text_input("Account email", key="account_reset_email")
+                    reset_submitted = st.form_submit_button("Send reset link")
+    if not creating and callable(reset_fn) and reset_submitted:
+        try:
+            st.session_state["account_notice"] = reset_fn(reset_email)
+        except BackendError as error:
+            st.session_state["account_login_error"] = str(error)
+        st.rerun()
     if submitted:
         slot.empty()
         try:
@@ -457,6 +472,23 @@ def require_workspace(home_page=None):
         with st.expander('Profile'):
             st.caption(f"Role: {profile.get('role', 'client')}")
             st.caption(f"Name: {profile.get('display_name') or 'Not set'}")
+            update_name_fn = getattr(firebase_backend, "update_display_name", None)
+            if callable(update_name_fn):
+                with st.form('profile_display_name_form'):
+                    new_name = st.text_input(
+                        'Display name',
+                        value=profile.get('display_name') or '',
+                        max_chars=80,
+                        key='profile_display_name_input',
+                    )
+                    if st.form_submit_button('Save name'):
+                        try:
+                            update_name_fn(session, new_name)
+                        except BackendError as error:
+                            st.error(str(error))
+                        else:
+                            st.success('Display name updated.')
+                            st.rerun()
         if profile.get('role') == 'admin':
             st.checkbox('Show generation dashboard', key='show_generation_admin')
         else:

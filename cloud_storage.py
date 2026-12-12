@@ -26,6 +26,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 
 from firebase_backend import BackendError, _clients, get_project
 from audio_metadata import validate_metadata
+from rate_limits import RateLimitExceeded, check_upload_rate_limit
 
 
 class CloudStorageError(BackendError):
@@ -194,6 +195,10 @@ def _save_for_owner(owner_id, app, db, project_id, data, filename, mime, prompt,
 
 def _save(session, project_id, data, filename, mime, prompt, duration, source):
     owner_id, app, db = _context(session, project_id)
+    try:
+        check_upload_rate_limit(owner_id)
+    except RateLimitExceeded as error:
+        raise CloudStorageError(str(error)) from None
     return _save_for_owner(owner_id, app, db, project_id, data, filename, mime, prompt, duration, source)
 
 
