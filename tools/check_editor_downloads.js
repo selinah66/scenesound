@@ -67,13 +67,25 @@ vm.runInNewContext(source, {
 
 (async () => {
   currentWorkspace = {title: 'Category test', maxSeconds: 30, audio: [
-    {id: 'music-source', name: 'Saved music', kind: 'Music', url: 'data:audio/wav;base64,AAAA'},
+    {id: 'music-source', version: 'saved-music', name: 'Saved music', kind: 'Music', seed: true,
+      url: 'data:audio/wav;base64,AAAA'},
     {id: 'ambience-source', name: 'Street', kind: 'Ambience', url: 'data:audio/wav;base64,AAAA'},
   ], library: {}};
   listeners.message({source: parent, data: {type: 'streamlit:render', args: {
     workspace: currentWorkspace, response: {},
   }}});
   await new Promise(setImmediate);
+  const writesFor = action => messages.filter(message => message.value?.action === action);
+  const submitName = async (name, bin) => {
+    element('edit-name').value = name;
+    element('name-bin').value = bin;
+    await element('name-form').onsubmit({preventDefault() {}, submitter: {disabled: false}});
+  };
+  autoReply = true;
+  element('save-take').onclick();
+  await submitName('Session-only variation', 'tense');
+  assert.equal(writesFor('library').length, 0, 'An alternative take does not save source labels');
+  assert.ok(element('asset-list').innerHTML.includes('Music · 10.0s · This visit'));
   const sourceSelect = element('add-source');
   sourceSelect.options = [{value: 'music-source'}, {value: 'ambience-source'}, {value: 'upload'}];
   const chooseCategory = value => {
@@ -136,7 +148,12 @@ vm.runInNewContext(source, {
   assert.equal(element('export-link').hidden, true, 'Do not relabel prepared WAV bytes as MP4');
   assert.equal(element('start-export').disabled, true, 'MP4 still requires matching footage');
 
-  autoReply = true;
+  element('new-bin').onclick();
+  await submitName('Quiet scenes', 'unsorted');
+  const library = writesFor('library').at(-1).value.library;
+  assert.equal(library.names['saved-music'], 'Saved music');
+  assert.equal(library.assignments['saved-music'], 'unsorted');
+  assert.ok(!Object.values(library.names).includes('Session-only variation'));
   const optionIds = slot => [...element('compare-' + slot).innerHTML.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
   const assertDistinct = () => {
     const a = element('compare-a').value, b = element('compare-b').value;
@@ -145,10 +162,12 @@ vm.runInNewContext(source, {
     if (b) assert.ok(!optionIds('a').includes(b));
   };
   for (const name of ['First mix', 'Second mix', 'Third mix']) {
+    const savedBefore = writesFor('stash').length;
+    const labelsBefore = writesFor('library').length;
     element('save-mix').onclick();
-    element('edit-name').value = name;
-    element('name-bin').value = 'unsorted';
-    await element('name-form').onsubmit({preventDefault() {}, submitter: {disabled: false}});
+    await submitName(name, 'unsorted');
+    assert.equal(writesFor('stash').length, savedBefore + 1);
+    assert.equal(writesFor('library').length, labelsBefore, 'Creating a version only saves the mix');
     assertDistinct();
     if (name === 'First mix') {
       assert.equal(element('compare-b').value, '');
@@ -192,7 +211,7 @@ vm.runInNewContext(source, {
   // Mix snapshots that refer to the removed take must still reopen safely.
   element('asset-list').onclick({target: {closest: () => ({dataset: {use: firstA}})}});
   assert.ok(!element('asset-list').innerHTML.includes(`data-remove="${activeTake}"`));
-  assert.equal(element('track-category').textContent, 'Ambience');
+  assert.equal(element('track-category').textContent, 'Music');
   for (const id of [third, firstB, firstA]) {
     remove(id);
     element('remove-form').onsubmit({preventDefault() {}});

@@ -134,24 +134,23 @@
   const defaultClip = source => ({source: source.id, start: 0, end: source.seconds, fadeIn: 0, fadeOut: 0});
   const binFor = value => [...bins].find(([, name]) => name.toLowerCase() === String(value).toLowerCase())?.[0] || "unsorted";
 
-  function storeTake(track, clip, name, bin) {
+  function storeTake(track, clip, name, bin, libraryKey = null) {
     if ([...takes.keys()].filter(id => !removedTakes.has(id)).length >= maxTakes) {
       throw new Error("This workspace has reached its saved take limit. Remove an unused take first.");
     }
-    const take = {id: uid(), track: track.id, kind: track.kind, name, bin, clip: copy(clip)};
+    const take = {id: uid(), track: track.id, kind: track.kind, name, bin, libraryKey, clip: copy(clip)};
     takes.set(take.id, take);
     track.take = take.id;
     track.clip = copy(clip);
     return take;
   }
 
-  function addAudio(source, name, kind, toTrack) {
+  function addAudio(source, name, kind, toTrack, libraryKey = null) {
     if (!toTrack && tracks.length >= maxTracks) throw new Error("Use up to eight soundtrack tracks.");
     const track = toTrack || {id: uid(), name, kind, volume: 100, mute: false, solo: false};
-    const stable = String(source.version || source.id);
-    const bin = savedLibrary.assignments[stable];
-    storeTake(track, defaultClip(source), savedLibrary.names[stable] || name,
-      bins.has(bin) ? bin : binFor(source.mood));
+    const bin = savedLibrary.assignments[libraryKey];
+    storeTake(track, defaultClip(source), savedLibrary.names[libraryKey] || name,
+      bins.has(bin) ? bin : binFor(source.mood), libraryKey);
     if (!toTrack) tracks.push(track);
     selected = track.id;
   }
@@ -196,7 +195,7 @@
       for (const record of [...media.values()].filter(item => item.seed).slice(0, maxTracks)) {
         try {
           const source = await sourceFor(record);
-          addAudio(source, record.name, record.kind, null);
+          addAudio(source, record.name, record.kind, null, String(record.version || record.id));
         } catch (error) {
           notice(error.message);
         }
@@ -230,10 +229,11 @@
       const isMix = mixes.has(item.id);
       const seconds = isMix ? item.duration : item.clip.end - item.clip.start;
       const details = isMix ? "Full mix" : item.kind;
+      const storage = isMix && item.saved ? " · Saved to project" : item.libraryKey ? "" : " · This visit";
       const actions = isMix
         ? `<button class="text-button" data-compare="${item.id}">Add to comparison</button>`
         : "";
-      return `<article class="asset"><h3>${escape(item.name)}</h3><p class="help">${escape(details)} · ${seconds.toFixed(1)}s</p>
+      return `<article class="asset"><h3>${escape(item.name)}</h3><p class="help">${escape(details)} · ${seconds.toFixed(1)}s${storage}</p>
         <div class="actions"><button class="text-button" data-use="${item.id}">${isMix ? "Open mix" : "Use in mix"}</button>
         <button class="text-button" data-rename="${item.id}">Rename</button>${actions}
         <button class="text-button remove-version" data-remove="${item.id}">Remove from editor</button></div>
@@ -577,6 +577,7 @@
   function showName(title, label, bin, apply, actionLabel = "Apply name") {
     nameAction = apply;
     $("name-submit").textContent = actionLabel;
+    $("name-submit").setAttribute("aria-label", actionLabel);
     $("name-title").textContent = title;
     $("edit-name").value = label || "";
     $("name-bin-field").hidden = bin == null;
@@ -595,7 +596,7 @@
       }
       if (!id && bins.size >= 24) throw new Error("This workspace can hold up to 24 mood bins.");
       bins.set(id || uid(), name.slice(0, 48));
-      notice("Mood bin updated.");
+      return persistLibrary();
     }, id ? "Apply name" : "Create mood bin");
   }
 
@@ -603,15 +604,25 @@
     const assignments = {...savedLibrary.assignments};
     const names = {...savedLibrary.names};
     for (const take of takes.values()) {
-      const source = sources.get(take.clip.source);
-      const stable = String(source?.version || source?.id || "");
-      if (stable) {assignments[stable] = take.bin; names[stable] = take.name;}
+      if (!take.libraryKey) continue;
+      assignments[take.libraryKey] = take.bin;
+      names[take.libraryKey] = take.name;
     }
-    for (const mix of mixes.values()) {assignments[mix.id] = mix.bin; names[mix.id] = mix.name;}
+    for (const mix of mixes.values()) {
+      if (!mix.saved) continue;
+      assignments[mix.id] = mix.bin;
+      names[mix.id] = mix.name;
+    }
     const library = {bins: [...bins], assignments, names};
+    notice("Saving mood bins and version labels…");
     const result = await request("library", {library});
     savedLibrary = {assignments, names};
     notice(result.message);
+  }
+
+  async function persistItemLabels(item) {
+    if (item.libraryKey || item.saved) await persistLibrary();
+    else notice("Take and mix labels for unfinished work stay in this visit.");
   }
 
   async function blobBase64(blob) {
@@ -859,9 +870,10 @@
     }, "Keep alternative take");
   };
   $("move-bin").onchange = event => {
-    takes.get(selection().take).bin = event.target.value;
+    const take = takes.get(selection().take);
+    take.bin = event.target.value;
     drawLibrary();
-    void persistLibrary().catch(error => notice(error.message));
+    void persistItemLabels(take).catch(error => notice(error.message));
   };
   $("take-history").onclick = event => {
     const item = event.target.closest("[data-take]");
@@ -889,7 +901,11 @@
         else useTake(takes.get(use));
       } else if (rename) {
         const item = takes.get(rename) || mixes.get(rename);
-        showName("Rename version", item.name, item.bin, (name, bin) => {item.name = name; item.bin = bin;});
+        showName("Rename version", item.name, item.bin, (name, bin) => {
+          item.name = name;
+          item.bin = bin;
+          return persistItemLabels(item);
+        });
       } else if (remove) showRemoval(remove);
       else if (compare || cloud) void handoff(mixes.get(compare || cloud), compare ? "compare" : "save", button);
     } catch (error) { notice(error.message); }
@@ -897,9 +913,10 @@
   $("asset-list").onchange = event => {
     const id = event.target.dataset.file;
     if (!id) return;
-    (takes.get(id) || mixes.get(id)).bin = event.target.value;
+    const item = takes.get(id) || mixes.get(id);
+    item.bin = event.target.value;
     draw();
-    void persistLibrary().catch(error => notice(error.message));
+    void persistItemLabels(item).catch(error => notice(error.message));
   };
   $("remove-form").onsubmit = event => {
     event.preventDefault();
@@ -915,7 +932,6 @@
     button.disabled = true;
     try {
       await nameAction(name, $("name-bin").value);
-      await persistLibrary();
       $("name-dialog").close();
       draw();
     } catch (error) { $("name-error").textContent = error.message; }
