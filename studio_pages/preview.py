@@ -16,10 +16,11 @@ def render(project, root, pages):
     with video_col:
         st.subheader('Video')
         upload_key = f"_preview_upload_{project['id']}_{state['upload_revision']}"
-        def uploaded():
-            clip = st.session_state.get(upload_key)
-            set_video(st.session_state, project['id'], clip.getvalue() if clip else None, clip.name if clip else None)
-        st.file_uploader('Upload video (MP4)', type=['mp4'], key=upload_key, on_change=uploaded)
+        from media_upload import upload_files
+        for name, data in upload_files(project, 'video', 'Upload video (MP4)', upload_key):
+            set_video(st.session_state, project['id'], data, name)
+            state['upload_revision'] += 1
+            st.rerun()
         if not state['video'] and state.get('video_media_id'):
             if st.button('Reopen saved footage'):
                 try:

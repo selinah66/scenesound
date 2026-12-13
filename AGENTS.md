@@ -19,7 +19,8 @@ SceneSound is a soundtrack studio hosted on **Render**. Its Python web interface
 - **Deploy Firebase deny-all client rules:** `firebase deploy --only firestore:rules,storage`
 - **Bootstrap first admin (CLI only):** `python tools/setup_first_admin.py --email admin@example.com`
 - **Generation checks.** Use the emulator commands in [release verification](docs/RELEASE_VERIFICATION.md).
-- **Additional team commands:** `[FILL IN: Members 1, 2, 3 — module-specific checks or worker/emulator commands]`
+- **Media checks:** Install FFmpeg and FFprobe on PATH. Run `python -m pytest -q tests/test_private_upload.py tests/test_comparison*.py tests/test_download_ui.py tests/test_media_flow.py`.
+- **Additional team commands:** [Members 1 and 2 — prompting and editor checks]
 
 ## RULES
 - Read `docs/PRD.md`, `docs/ARCHITECTURE.md`, and `docs/FIRESTORE_SETUP.md` before changing routes, schemas, or permissions.
@@ -27,7 +28,8 @@ SceneSound is a soundtrack studio hosted on **Render**. Its Python web interface
 - Add or update a test for every feature or bug fix; keep changes small and propose a plan first.
 - Keep `browser_session.py` and `app.py` working in both `HttpOnly` cookie mode (`SCENESOUND_REQUIRE_HTTPONLY_COOKIE=1`) and `sessionStorage` mode, and keep `editing_workspace/frontend/tokens.css` synced with `static/tokens.css`.
 - **Generation recovery.** Restore the saved attempt on refresh. Poll its provider ID, reuse completed media, and preserve the quota reservation when acceptance is uncertain. [Worker and spending decisions](docs/DECISIONS.md)
-- **Component-specific rules:** `[FILL IN: Members 1, 2, 3 — rules for prompting, editor, and uploads/comparison]`
+- **Uploads and comparison:** Validate new uploads through `media_upload.py`. Keep signed URLs out of logs and project records. Only a server ticket selects a staging object. Never reuse preview bytes after changing the source, duration or mix.
+- **Component-specific rules:** [Members 1 and 2 — prompting and editor]
 
 ## NEVER
 - Never read, print, log, or commit secret keys, `.env`, `.streamlit/secrets.toml`, or service-account JSON.

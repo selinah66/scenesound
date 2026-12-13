@@ -15,7 +15,7 @@ Chronological record of why SceneSound chose X over Y, with dates and trade-offs
 ## 2026-12-08 — Firebase Auth + Firestore + Cloud Storage Over Postgres + S3 *(Member 4)*
 - **Decision:** Persist accounts, roles, project metadata, job state, and media via Firebase Admin SDK (`firebase_backend.py`, `cloud_storage.py`) with deny-all client rules (`firestore.rules`, `storage.rules`) instead of separate Postgres + S3 services.
 - **Why:** Combines managed Email/Password authentication, email verification, password reset, Firestore persistence, and private object storage without maintaining SQL migrations or custom password-hashing code.
-- **Trade-off:** Media uploads/downloads currently proxy through the Python backend rather than direct browser-to-bucket signed URLs, and composite queries require explicit indexes (`firestore.indexes.json`).
+- **Trade-off:** The backend serves project downloads and validates uploads. Direct upload mode moves the initial transfer to a private staging object. Composite queries require explicit indexes (`firestore.indexes.json`).
 
 ## 2026-12-11 — Render + Nginx + FastAPI Gateway for `HttpOnly` Cookie Auth *(Member 4)*
 - **Decision:** Host behind Nginx + FastAPI (`Dockerfile`, `nginx.conf.template`, `auth_gateway.py`, `start.sh`) instead of relying solely on Streamlit Community Cloud's `window.sessionStorage` bridge.
@@ -36,4 +36,4 @@ Use Stable Audio’s existing asynchronous jobs for generation. The app needs no
 
 ## Additional Team Decisions *(Placeholders)*
 - **Editor architecture (`editing_workspace/`) — `[FILL IN: Member 2]`:** `[FILL IN: Date — why Web Audio / HTML component was chosen over Python-only editing, and trade-offs]`
-- **Upload authorization & comparison (`cloud_storage.py`, `comparison_ui.py`) — `[FILL IN: Member 3]`:** `[FILL IN: Date — decision on server-proxied uploads vs. direct-to-bucket signed URLs, and comparison limits]`
+- **Private uploads and comparison (December 12, 2026).** A five-minute signed PUT binds a random staging key, exact size, MIME type and create-only precondition. A browser cannot supply a final path or get read access from the grant. A revoked user may still PUT until expiry, but cannot finalize. Validating and saving through the existing backend costs an extra read and write while preserving project isolation and deduplication. The proxied mode remains available for local setups. Comparing two to four versions bounds the number of MP4s held in memory. Each uses the same footage and duration, and switching preserves playback position. Audio downloads retain the selected source. Video downloads contain the rendered mix.

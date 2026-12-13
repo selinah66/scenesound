@@ -96,19 +96,14 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
             st.rerun()
         with st.expander('Upload other soundtracks (optional)'):
             st.caption('Already made music elsewhere? Add those files here. Generated versions in this project are available automatically.')
-            uploads = st.file_uploader('Upload soundtracks to compare', type=['mp3', 'wav', 'm4a', 'ogg', 'flac'],
-                                       accept_multiple_files=True, key='comparison_uploads')
-            mime = {'.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
-                    '.ogg': 'audio/ogg', '.flac': 'audio/flac'}
-            for upload in uploads or []:
-                if upload.size > 25 * 1024 * 1024:
-                    st.warning(f'{upload.name}: use audio no larger than 25 MB.')
-                elif upload.size:
-                    record = {'data': upload.getvalue(), 'filename': upload.name,
-                        'mime': mime[Path(upload.name).suffix.lower()], 'source': 'uploaded'}
-                    if st.session_state.get('firebase_session'):
-                        autosave_media(project, record, key='retry_comparison_upload_' + sha256(record['data']).hexdigest()[:16])
-                    remember_version(state, record)
+            from media_upload import upload_files, MIME
+            for name, data in upload_files(project, 'audio', 'Upload soundtracks to compare',
+                                           'comparison_uploads', multiple=True):
+                record = {'data': data, 'filename': name,
+                          'mime': MIME[Path(name).suffix.lower()], 'source': 'uploaded'}
+                if st.session_state.get('firebase_session'):
+                    autosave_media(project, record, key='retry_comparison_upload_' + sha256(data).hexdigest()[:16])
+                remember_version(state, record)
 
         if allow_demo and st.button("Try comparison demo · no credits", key="comparison_demo"):
             try:

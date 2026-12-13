@@ -280,3 +280,21 @@ The repository does not contain complete provenance for all supplied footage and
 - [Firebase documentation](https://firebase.google.com/docs)
 - [Stable Audio API documentation](https://docs.stability.ai/api-reference/stable-audio/text-to-audio)
 - [FFmpeg documentation](https://ffmpeg.org/documentation.html)
+
+## Private media uploads
+
+Generate and Compare accept MP3, WAV, M4A, FLAC and OGG files up to 25 MiB and 30 seconds. Preview accepts MP4 video from 1 to 30 seconds, up to 4096 × 2160 pixels by area. The Render blueprint sets `SCENESOUND_MAX_VIDEO_MB=25` (MiB). The app defaults to 100 MiB when unset. A 50 ms duration allowance accommodates container rounding. Audio-only downloads keep the chosen source format. Video comparison renders the same segment with each selected track, replacing the original audio. Use Preview for original-audio mixing, volume and fade controls.
+
+### Storage setup for Member 4
+
+1. Keep Firebase client rules deny-all and bucket IAM private. Use the existing server service account with signing credentials and object create, read and delete access. The uploader uses the existing verified project session. No new browser credentials or Firestore collections are needed.
+2. In a test bucket, merge a CORS entry for the exact HTTPS studio origin with method `PUT`, response headers `Content-Type` and `x-goog-if-generation-match`, and maxAgeSeconds 300. Add an object lifecycle delete rule scoped to prefix `staging/` and age 1 day for abandoned uploads. Preserve other rules.
+3. Set `SCENESOUND_DIRECT_UPLOADS=1` on the web service and restart. Choose one file at a time. The browser sends bytes to the signed object. The server checks the object and decodes it before project autosave. A grant and a durable save each count against upload throttling. If the transfer expires, select the file again. Unset the flag to return to validated Streamlit uploads.
+
+### Release checks for Member 6
+
+Run the media checks in AGENTS.md with FFmpeg and FFprobe installed. The automated tests use mocked storage. Record the deployed revision and test account roles separately.
+
+- On staging, upload examples/demo_audio_A.m4a and demo_audio_B.m4a, then examples/demo_video.mp4. Verify the PUT goes to storage and the private project library reopens all three files after login. Confirm a second account cannot open them. Check the media records for the correct owner, project, size and hash. Do not record signed URLs.
+- Pause a test transfer before PUT for over five minutes. Expect storage to reject it and no project record to appear. Retry with a new grant. Confirm corrupt, empty, overlong, oversized and unsupported files do not enter the library.
+- In Compare, select two, then three and four distinct versions. Combine soundtracks with video. Switch during playback and check the scene position, favorite and saved names. Download the selected audio and MP4 under distinct names and play both outside the app. Check that changing duration invalidates the old video. Repeat Preview with silent footage and with original sound, volume and fade enabled.

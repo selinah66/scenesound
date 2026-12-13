@@ -18,17 +18,14 @@ def existing_audio_controls(project, pages):
     """Optional import path before prompt/generation controls; no model call."""
     with st.expander('Use existing audio instead (optional)'):
         st.caption('Open saved audio from Project library in the sidebar, or upload a soundtrack you already have.')
-        uploaded = st.file_uploader('Upload audio', type=['mp3', 'wav', 'm4a', 'ogg', 'flac'], key='existing_audio_upload')
-        if uploaded and uploaded.size <= 25 * 1024 * 1024:
-            mime = {'.mp3':'audio/mpeg','.wav':'audio/wav','.m4a':'audio/mp4','.ogg':'audio/ogg','.flac':'audio/flac'}
-            record = {'data': uploaded.getvalue(), 'filename': uploaded.name,
-                      'mime': mime[Path(uploaded.name).suffix.lower()], 'source': 'uploaded', 'project_id': project['id']}
+        from media_upload import upload_files, MIME
+        for name, data in upload_files(project, 'audio', 'Upload audio', 'existing_audio_upload'):
+            record = {'data': data, 'filename': name, 'mime': MIME[Path(name).suffix.lower()],
+                      'source': 'uploaded', 'project_id': project['id']}
             autosave_media(project, record, key='retry_existing_audio_save')
             st.session_state['studio_uploaded_audio'] = record
             choose_audio(st.session_state, record, project['id'])
             play_audio(record)
-        elif uploaded:
-            st.error('Choose audio no larger than 25 MB.')
         saved = st.session_state.get('opened_saved_media')
         if saved and saved.get('kind') == 'audio' and saved.get('project_id') == project['id']:
             st.write(audio_name(saved))
