@@ -11,16 +11,16 @@ Durations below were read from the supplied media with FFprobe during this repos
 | [scenesound_test.mp3](scenesound_test.mp3) | 363.89 s | Existing music: **Echoes by Scott Buckley**, not output generated from the prompt. Used in local test fixtures as well as historical demo evidence. |
 | [scenesound_test_preview.mp4](scenesound_test_preview.mp4) | 68.07 s | Historical nighttime-footage preview with the sample track, not the 10-second generation. |
 | [preview-demo.mp4](preview-demo.mp4) | 10.00 s | Small synthetic moving-pattern video with audio; used by media integration test fixtures. |
-| [demo_video.mp4](demo_video.mp4) | 10.01 s | Silent example footage loaded by Preview & export and the comparison demo helper. Original footage source/license: **FILL IN**. |
-| [demo_audio_A.m4a](demo_audio_A.m4a) | 10.00 s | Comparison example A and audio-decoding test fixture. Generation/source details and permission: **FILL IN**. |
-| [demo_audio_B.m4a](demo_audio_B.m4a) | 10.00 s | Comparison example B and audio-decoding test fixture. Generation/source details and permission: **FILL IN**. |
+| [demo_video.mp4](demo_video.mp4) | 10.01 s | Silent example footage loaded by Preview & export and comparison helper. Team-supplied demonstration asset (original external license/provenance not recorded in repository). |
+| [demo_audio_A.m4a](demo_audio_A.m4a) | 10.00 s | Comparison example A and audio-decoding fixture. Team-supplied demonstration asset (original external license/provenance not recorded in repository). |
+| [demo_audio_B.m4a](demo_audio_B.m4a) | 10.00 s | Comparison example B and audio-decoding fixture. Team-supplied demonstration asset (original external license/provenance not recorded in repository). |
 
 ## Public assets outside this folder
 
-- `static/home-demo.mp4`: 10-second combined example containing both video and audio, loaded by the public Home page. Record its exact audio source/footage credit: **FILL IN**.
+- `static/home-demo.mp4`: 10-second combined example containing both video and audio, loaded by the public Home page. Team-supplied demonstration asset.
 - `static/demo-preview.mp4` and `static/demo-audio.mp3`: retained demo assets; inspect references before removal.
-- `static/feature-wave.png`, `static/feature-filmstrip.jpg` and `static/comparison-scene.jpg`: feature/branding assets. Record original sources/permissions: **FILL IN**.
-- Root `screenshots/*.webp` and `docs/studio-desktop.*`: historical UI evidence, not current browser acceptance.
+- `static/feature-wave.png`, `static/feature-filmstrip.jpg` and `static/comparison-scene.jpg`: feature/branding assets. Team-supplied UI/comparison imagery.
+- Root `screenshots/*.webp` and `docs/studio-desktop.*`: historical UI evidence.
 
 ## Required sample-music credit
 

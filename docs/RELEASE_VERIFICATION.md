@@ -76,13 +76,13 @@ Before presenting or releasing:
 1. Confirm the deployed branch/commit and check its GitHub Actions results.
 2. Complete the browser checklist in [user flow](USER_FLOW.md), including sign-in/registration, reopening projects, same-tab reload, playback, revisions, video export, and saved versions.
 3. Verify separate-account ownership and client/admin permission boundaries with permitted test accounts. Reuse existing audio for these checks.
-4. Test the deployed URL and QR code on the presentation laptop and a phone. Prepare the recorded fallback described in the [demo checklist](TEAM_DEMO_CHECKLIST.md).
+4. Test the deployed URL and QR code on the presentation laptop and a phone, and keep a prerecorded walkthrough ready as a fallback.
 5. If a real provider check is authorized, make one short explicit request and retrieve/reopen that same job. Record it separately from mocked or emulator results.
 6. Record date, revision, device/browser, and PASS/FAIL/NOT RUN outcomes in [acceptance results](ACCEPTANCE_RESULTS.md). Exclude passwords, keys, tokens, and private user data from evidence.
 
-## Member 5 integrated local checks · December 12, 2026
+## Integrated local checks · December 12, 2026
 
-Tested the working tree of `codex/member-5-final-review` based on `main` commit `37bbbc0`. Used disposable Firebase Auth, Firestore and Storage emulators, real FFmpeg/FFprobe, and simulated Stable Audio and GitHub endpoints.
+Tested an integrated review branch based on `main` commit `37bbbc0`. Used disposable Firebase Auth, Firestore and Storage emulators, real FFmpeg/FFprobe, and simulated Stable Audio and GitHub endpoints.
 
 | Check | Result |
 | --- | --- |
@@ -92,11 +92,11 @@ Tested the working tree of `codex/member-5-final-review` based on `main` commit 
 | Interrupted worker | During an accepted render we forced the web polling deadline, killed the disposable FastAPI worker, and restarted it. Retrying during the active lease was blocked. We advanced only the test lease to expiry. A retry produced a two-second MP4 with audible samples, one saved media record and zero generation quota used. A second open reused that output. |
 | Health and application alerts | A simulated worker outage opened one GitHub issue and recovery closed it. With all probes healthy, a simulated provider timeout generated one error comment and did not submit a second job. A teammate's notification receipt requires a staging drill. |
 
-To repeat the worker drill, set the three local emulator endpoints described above, install the web and worker test dependencies, and run `python -m pytest -q tests/test_media_flow.py::MediaFlowTests::test_worker_restart_recovers_preview_without_another_generation`. FFmpeg and FFprobe must both be on PATH. The drill uses an isolated child process and a fresh test project. For the worker choice and handoff to Members 4 and 6, see [architecture decisions](DECISIONS.md).
+To repeat the worker drill, set the three local emulator endpoints described above, install the web and worker test dependencies, and run `python -m pytest -q tests/test_media_flow.py::MediaFlowTests::test_worker_restart_recovers_preview_without_another_generation`. FFmpeg and FFprobe must both be on PATH. The drill uses an isolated child process and a fresh test project. For the worker choice and acceptance handoff, see [architecture decisions](DECISIONS.md).
 
 ## Local generation and monitoring verification · December 12, 2026
 
-Tested the working tree of `codex/member-5-render-monitoring` at base commit `46c0e6c`. The local project was `demo-scenesound`. GitHub and Stable Audio responses were simulated. The browser run used Chrome with separate browser contexts and local Firebase Auth, Firestore and Storage emulators.
+Tested the monitoring verification branch at base commit `46c0e6c`. The local project was `demo-scenesound`. GitHub and Stable Audio responses were simulated. The browser run used Chrome with separate browser contexts and local Firebase Auth, Firestore and Storage emulators.
 
 | Check | Observed result |
 | --- | --- |

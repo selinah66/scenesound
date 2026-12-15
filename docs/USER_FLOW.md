@@ -29,13 +29,13 @@ To make another version, use the optional revision controls to describe what sho
 
 The playback controls provide play/pause, seeking, elapsed and total time, mute, and readable errors. Playback progress follows the audio's actual elapsed time, rather than the amount buffered. The intended initial position is 0:00; replay resets to the beginning. Black elapsed progress against a light grey track should remain consistent on first play and replay. Verify this behavior in the browser used for the demo.
 
-Playback uses a bounded WAV conversion where needed; audio downloads retain the source recording. See [Stable Audio integration](stable_audio.md) for request statuses, limits, and recovery behavior.
+Playback uses a bounded WAV conversion where needed; audio downloads retain the source recording. See [Generation, recovery & media limits](../README.md#generation-recovery--media-limits) for request statuses, limits, and recovery behavior.
 
 ## Step 3: combine audio with video and export
 
 Upload a video, select the example footage, or reopen saved footage. Choose a soundtrack and the available mix settings, then explicitly combine the audio and video to create a playable MP4 preview. Download the finished video or the soundtrack alone.
 
-Source-video playback is separate from the finished soundtrack preview. Audio-only downloads retain the source recording; video mix settings apply to the rendered video. Building a preview reuses existing sound and does not request another audio generation. See [video preview and export](video-preview.md) for duration, original-sound, fade, and cache behavior.
+Source-video playback is separate from the finished soundtrack preview. Audio-only downloads retain the source recording; video mix settings apply to the rendered video. Building a preview reuses existing sound and does not request another audio generation. See [Generation, recovery & media limits](../README.md#generation-recovery--media-limits) for duration, mix, and cache behavior.
 
 ## Optional: edit a soundtrack
 
@@ -127,4 +127,4 @@ Use permitted test accounts and existing media for these checks. Record the depl
 10. Visit all five private studio pages. Confirm Project library and Version history each appear once in the same sidebar order. Opening history should route to Step 2. Confirm the backup panel is absent.
 11. If saving genuinely fails, retain/download the result and retry saving after recovery. Check that unrelated interactions do not repeat the failed write or submit another generation. Confirm private library content is absent from signed-out Home.
 
-Source, mock-UI, JavaScript event, and local-media checks do not replace hosted Streamlit/Firebase/browser acceptance. This consolidation did not run new application tests or paid requests. See [release verification](RELEASE_VERIFICATION.md) and [known limitations](KNOWN_LIMITATIONS.md) for scope.
+Source, mock-UI, JavaScript event, and local-media checks do not replace hosted Streamlit/Firebase/browser acceptance. This consolidation did not run new application tests or paid requests. See [release verification](RELEASE_VERIFICATION.md) and [known limitations](../README.md#known-limitations) for scope.

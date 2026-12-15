@@ -2,14 +2,14 @@
 
 The repository root currently contains the integrated final product. `mvp/` is an actively imported implementation package, and `comparison_player/player.py` is an actively imported player. Neither folder name establishes a separately runnable historical submission.
 
-Fill in immutable commit/tag/release links and their exact launch commands so a reviewer can find the shared MVP and all three working prototypes. Do not substitute a design screenshot for required code.
+This index records the immutable commit/branch links and exact launch commands for the shared MVP, all three working prototypes, and the integrated final product.
 
-| Checkpoint | Direction | Exact commit/tag/release link | Entry point and run command | README/design evidence |
+| Revision / Checkpoint | Direction & Key Trade-off | Exact commit/branch link | Entry point and run command | README/design evidence |
 | --- | --- | --- | --- | --- |
-| Shared MVP | Scene → local NLP prompt → generation → preview | FILL IN | FILL IN | FILL IN |
-| Prototype 1 | Prompt enhancement, custom mood and editable/clarified request | FILL IN | FILL IN | FILL IN |
-| Prototype 2 | Feedback and iterative versions | FILL IN | FILL IN | FILL IN |
-| Prototype 3 | Compare audio alternatives against the same footage | FILL IN | FILL IN | FILL IN |
-| Final product | Integrated prompting, iteration, editing and comparison | FILL IN final revision | `python -m streamlit run app.py` | [Main README](../README.md) |
+| **Rev. 1 — Shared MVP** | Scene → local NLP prompt → generation → preview | [`bce9e18`](https://github.com/selinah66/scenesound/tree/bce9e18) | `python -m streamlit run app.py` | [MVP README](https://github.com/selinah66/scenesound/blob/bce9e18/README.md), [historical MVP screenshots](../screenshots/), [studio-desktop.png](https://github.com/selinah66/scenesound/blob/bce9e18/docs/studio-desktop.png) |
+| **Rev. 2 — Prototype 1** *(Annie + Lana)* | Custom moods, enhanced prompts & multitrack editing *(+ creative control; − steeper manual complexity)* | [`prototype-1-annie-and-lana`](https://github.com/selinah66/scenesound/tree/prototype-1-annie-and-lana) (`419ea65`) | `python -m streamlit run prototype_app.py` (`app.py` also retained) | [Prototype 1 README](https://github.com/selinah66/scenesound/blob/prototype-1-annie-and-lana/README.md) |
+| **Rev. 2 — Prototype 2** *(Cici + Beamlak)* | Conversational feedback, iterative versions & preference retention *(+ intuitive refinement; − extra generation cost)* | [`prototype-2-cici-and-beamlak`](https://github.com/selinah66/scenesound/tree/prototype-2-cici-and-beamlak) (`ef7e69b`) | `python3 -m streamlit run app.py` | [Prototype 2 README](https://github.com/selinah66/scenesound/blob/prototype-2-cici-and-beamlak/README.md), [Prototype 2 screenshots](https://github.com/selinah66/scenesound/tree/prototype-2-cici-and-beamlak/docs/screenshots) |
+| **Rev. 2 — Prototype 3** *(Selina + Jamie)* | A/B comparison against shared footage & streamlined three-step UX *(+ easier evaluation, closest to MVP; − needs multiple audios)* | [`prototype-3-selina-and-jamie`](https://github.com/selinah66/scenesound/tree/prototype-3-selina-and-jamie) (`c68483d`) | `python -m streamlit run app.py` | [Prototype 3 README](https://github.com/selinah66/scenesound/blob/prototype-3-selina-and-jamie/README.md), [Prototype 3 screenshots](https://github.com/selinah66/scenesound/tree/prototype-3-selina-and-jamie/screenshots) |
+| **Rev. 3 — Final product** | Integrated three-step studio with optional editor & comparison, Firebase Auth/Storage, and Render worker | [`main`](https://github.com/selinah66/scenesound/tree/main) | `python -m streamlit run app.py` (local) / [render.yaml](../render.yaml) (`start.sh` + `worker_service.py` on Render) | [Main README](../README.md), [Final Roadmap](ROADMAP.md), [Final screenshots folder](../screenshots/final/README.md) |
 
 The direction descriptions come from the team's stated plan and should be reconciled with the actual submitted prototypes. Preserve the earlier deliverables through existing Git history/releases or documented complete folders, rather than copying final-runtime helper files and labeling them full prototypes.

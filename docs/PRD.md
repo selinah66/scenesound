@@ -1,8 +1,8 @@
 # SceneSound Product Requirements Document (PRD)
 
-**Project:** SceneSound (USC TAC 459 Final Capstone)
-**Application Entry Point:** `app.py` (Streamlit)
-**Document Status:** Aligned to integrated final repository (`feature/member1-faq-prd` from `6e63366`)
+**Project:** SceneSound (USC TAC 459 Fall 2026 · Group 4 Final Capstone)
+**Final Presentation Deck:** [TAC 459 Dec 11 Final Deck Group 4.pdf](https://drive.google.com/file/d/1309j1QVWd2ENMGYcYnydTZcGOAXGTqQ5/view?usp=drivesdk)
+**Application Entry Point:** `app.py` (Streamlit UI, hosted on Render behind Nginx + FastAPI auth gateway)
 
 ## One-Page Plan
 
@@ -10,15 +10,15 @@
 - **THE PROBLEM:** Creators struggle to source or produce fitting short-scene audio without specialized DAW skills, costly licensing, or opaque text-to-audio guesswork, and lack an integrated way to iterate on takes, edit layers, compare alternatives against footage, and export a combined video preview.
 - **VERSION 1 DOES:** Public Home with FAQ & demo video; verified Email/Password accounts (client & admin roles) and private Firebase projects; local TF-IDF mood suggestions and text reference retrieval; transparent, editable Stable Audio 3 generation with daily quota caps; rule-based conversational revisions and version history; multitrack editor (WAV/MP3/MP4 export); side-by-side comparison of 2–4 versions against uploaded or example MP4 footage.
 - **VERSION 1 SKIPS:** Automatic visual/video-frame audio scoring; public sharing or multi-user live collaboration; native mobile apps; OAuth/social login; payments or subscription billing; audio loops or generations longer than 20s (30s preview cap); UI backup export/import panel.
-- **HOW WE KNOW IT WORKS:** Offline regression checks pass (`tools/run_offline_tests.py`), separate client accounts cannot read each other's projects/media, and real testers complete Sign up → Step 1 prompt → Step 2 generation/upload → Step 3 combined MP4 download on the live deployment (`docs/ACCEPTANCE_RESULTS.md`). `[FILL IN: Team — confirm final implemented scope & live acceptance link]`
+- **HOW WE KNOW IT WORKS:** Offline regression checks pass (`tools/run_offline_tests.py`), separate client accounts cannot read each other's projects/media, and hosted acceptance checks pass on the live Render deployment ([https://scenesound-jy4e.onrender.com/](https://scenesound-jy4e.onrender.com/), recorded in [docs/ACCEPTANCE_RESULTS.md](ACCEPTANCE_RESULTS.md)).
 
-> **Verification Legend:** This PRD distinguishes **Implemented** functionality (verified in the current codebase), **Known Limitations** (documented constraints or gaps), **Unverified** functionality (requires live Firebase/FFmpeg/browser acceptance testing), and **Proposed Improvements** (future scope outside the current submission).
+> **Verification Legend:** This PRD distinguishes **Implemented** functionality (verified in the current codebase), **Known Limitations** (documented constraints or gaps), **Unverified** functionality (requires live Firebase/FFmpeg/browser acceptance testing), and **Proposed Improvements**.
 
 ---
 
 ## 1. Product Overview and Motivation
 
-**Implemented:** SceneSound is a web-based AI soundtrack generation, editing, and video-preview workspace built with Streamlit, Firebase (Auth, Firestore, Cloud Storage), local Python NLP, FFmpeg, and the Stability AI Stable Audio API (`mvp/audio.py`).
+**Implemented:** SceneSound helps filmmakers create the right sound for any scene. Describe the mood and AI drafts an editable prompt. Refine it with plain-English feedback, then generate a custom soundtrack with Stable Audio. Upload your clip to preview the audio against your footage, then edit, compare versions, and export. Under the hood, this workspace runs on Streamlit, Firebase (Auth, Firestore, Cloud Storage), local Python NLP, FFmpeg, and the Stability AI Stable Audio API (`mvp/audio.py`).
 
 **Motivation:** Independent filmmakers, student creators, and video editors often struggle to source or produce fitting background ambience, sound effects, or instrumental music for short scenes without specialized audio engineering skills, expensive licensing, or complex DAWs. Existing text-to-audio tools require trial-and-error prompt engineering and provide no integrated way to iterate on takes, edit timelines, compare alternatives against footage, or export a combined video preview.
 
@@ -36,9 +36,11 @@
 
 ## 3. Product Goals and Value Proposition
 
-- **Guided Prompting without Guesswork:** Translate plain-language scene descriptions, mood, intensity, and curated text references into transparent, editable Stable Audio prompts before any paid API call occurs.
-- **Controlled Iterative Refinement:** Support post-playback feedback (quick suggestions, structured controls, or free-text revisions) while preserving exclusions and keeping earlier takes intact.
-- **All-in-One Scene Auditioning:** Combine generated, uploaded, or edited soundtracks with uploaded MP4 footage (or the bundled `examples/demo_video.mp4`) and export ready-to-share audio or MP4 previews.
+SceneSound helps filmmakers create the right sound for any scene—describing the mood to draft an editable prompt, refining it with plain-English feedback, generating a custom soundtrack with Stable Audio, previewing against uploaded footage, editing, comparing versions, and exporting in one studio:
+
+- **Guided Prompting without Guesswork:** Describe the mood and scene so local AI drafts a transparent, editable Stable Audio prompt using TF-IDF reference retrieval before any paid API call occurs.
+- **Controlled Plain-English Refinement:** Support post-playback feedback (quick suggestions, structured controls, or plain-English requests) while preserving exclusions and keeping earlier takes intact.
+- **All-in-One Preview, Editing, Comparison & Export:** Upload an MP4 clip (or use `examples/demo_video.mp4`) to preview audio against footage, edit tracks, compare 2–4 versions side by side, and export WAV, MP3, or combined MP4 outputs.
 - **Private, Durable Workspaces:** Persist projects, prompts, media, and version history per authenticated user in Firebase, with explicit guardrails around paid generation credits.
 
 ---
@@ -68,7 +70,7 @@
 | **FR-6** | Iterative revision workflow (quick tags, rule-based feedback parser, preference retention, version history) | Implemented | `mvp/iteration.py`, `mvp/refinement.py`, `studio_pages/revisions.py` |
 | **FR-7** | Existing audio upload (`.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, ≤25 MB, up to 30 seconds) and Project library sidebar | Implemented | `studio_pages/generate.py`, `media_ui.py` |
 | **FR-8** | Video upload (MP4 ≤100 MB, 1–30 seconds, up to 4K), FFmpeg audio-video muxing (1–30s), mix controls, and preview cache | Implemented | `video_preview_ui.py`, `scene_preview.py`, `mvp/preview_cache.py` |
-| **FR-9** | Multitrack audio editor with mood bins, **Create version** (WAV), and WAV/MP3/MP4 export | Implemented | `editing_workspace/`, `studio_pages/edit.py` |
+| **FR-9** | Multitrack audio editor with mood bins, **create version** (WAV), and WAV/MP3/MP4 export | Implemented | `editing_workspace/`, `studio_pages/edit.py` |
 | **FR-10** | Side-by-side comparison of 2–4 soundtracks against shared footage with favorite selection | Implemented | `studio_pages/compare.py`, `comparison_ui.py`, `comparison_player/` |
 | **FR-11** | Customizable download filenames that preserve actual file extensions | Implemented | `download_ui.py` |
 
@@ -86,7 +88,7 @@
 
 ## 7. AI / NLP Technical Approach
 
-All NLP and prompt-engineering features run **locally and deterministically** in Python without external LLM calls:
+All NLP and prompt-engineering features run locally and deterministically in Python without external LLM calls:
 
 1. **Text Reference Retrieval (`mvp/nlp.py`):**
    - Loads 12 curated sound descriptions from `data/sound_descriptions.csv` (`4` Ambience, `4` Sound effect, `4` Instrumental music).
@@ -146,7 +148,7 @@ The following metrics are proposed for post-launch evaluation and have **not** b
 
 ## 11. Current Limitations and Risks
 
-Verified against `docs/KNOWN_LIMITATIONS.md` and the current repository:
+Verified against the current repository and [root README](../README.md#known-limitations):
 
 1. **No Automatic Video Analysis (Implemented Behavior / Limitation):** SceneSound does not inspect video frames; all audio generation depends solely on the written scene description and user controls.
 2. **Small Curated Reference Corpus:** `data/sound_descriptions.csv` contains 12 illustrative text records (`4` per category). TF-IDF lexical matching can miss synonyms or complex phrasing.
@@ -155,7 +157,8 @@ Verified against `docs/KNOWN_LIMITATIONS.md` and the current repository:
 5. **Duration & Mix Boundaries:** Audio generation is bounded to `5–20` seconds; video previews are capped at `30` seconds. Shorter audio leaves silence at the end of longer previews; original clip audio is replaced unless explicitly enabled in preview settings.
 6. **Session-Only Unfinished Editor State:** Unrendered multitrack timeline edits and **Keep alternative take** selections live in browser/session state until **Create version** is clicked or the mix is exported.
 7. **UI Scope & Unpaginated Lists:** Project library and version history are bounded and unpaginated; developer ZIP backup/restore helpers exist in backend modules (`project_backup.py`) but are intentionally omitted from the active UI (`docs/ACCEPTANCE_RESULTS.md`).
-8. **Unverified Hosted Environment:** Live Firebase IAM/Storage rules, real-browser playback/contrast, and end-to-end Stable Audio recovery in the deployed Streamlit Cloud environment require hosted acceptance testing (`docs/ACCEPTANCE_RESULTS.md`).
+8. **Hosted Acceptance Scope:** Live desktop/mobile walkthrough scenarios on `main` (`569c6db`) are recorded in [docs/ACCEPTANCE_RESULTS.md](ACCEPTANCE_RESULTS.md); automated offline suites simulate Firebase/provider boundaries without spending live credits.
+9. **Unwanted or Harmful Audio Reporting (Proposed Future Safeguard):** Creators currently mitigate off-brief or unwanted takes by reviewing prompts before generation and previewing audio against footage before export; a dedicated report flow for harmful or biased audio outputs is planned for post-capstone releases.
 
 ---
 

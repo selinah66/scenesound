@@ -42,7 +42,7 @@ class RecoveryTests(TestCase):
         self.enterContext(patch("firebase_ui.require_user", side_effect=lambda session: session))
         self.session = {"uid": uuid4().hex}
         self.project_id = uuid4().hex
-        db.collection("projects").document(self.project_id).set({"owner_id": self.session["uid"], "title": "Member 5 QA test project"})
+        db.collection("projects").document(self.project_id).set({"owner_id": self.session["uid"], "title": "QA test project"})
         self.post = self.enterContext(patch("mvp.generation_jobs.start_audio_generation", return_value=PROVIDER_ID))
         self.fetch = self.enterContext(patch("mvp.generation_jobs.fetch_audio_result", return_value=b"ID3-fixture"))
         self.save = self.enterContext(patch("mvp.generation_jobs.save_audio", return_value="saved-media"))
@@ -205,7 +205,7 @@ generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain"
             app.run()
             generate = next(button for button in app.button if button.label == "Generate audio")
             self.assertTrue(generate.disabled)
-            other_project = backend.create_project(self.session, "Member 5 quota test")
+            other_project = backend.create_project(self.session, "Quota test")
             with self.assertRaisesRegex(BackendError, "daily generation limit"):
                 jobs.submit(self.session, other_project, None, *REQUEST)
             allowance = user_allowance(self.session)
@@ -216,7 +216,7 @@ generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain"
 
     def test_last_slot_is_atomic_across_projects_and_independent_for_other_users(self):
         self.enterContext(patch.dict(environ, {"SCENESOUND_DAILY_GENERATION_LIMIT": "1"}))
-        second = backend.create_project(self.session, "Member 5 QA concurrent project")
+        second = backend.create_project(self.session, "QA concurrent project")
         barrier = Barrier(2)
 
         def compete(project_id):
@@ -234,7 +234,7 @@ generation_controls(st.session_state["project"], "Rain on pavement", 10, ("Rain"
         self.post.assert_called_once()
         self.assertEqual(user_allowance(self.session)["used"], 1)
         other = {"uid": uuid4().hex}
-        project = backend.create_project(other, "Member 5 QA separate user")
+        project = backend.create_project(other, "QA separate user")
         jobs.submit(other, project, None, *REQUEST)
         self.assertEqual(user_allowance(other)["used"], 1)
         self.assertEqual(self.post.call_count, 2)
