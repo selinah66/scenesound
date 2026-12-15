@@ -80,7 +80,7 @@ SceneSound supports two layers of backup/restore: **portable project ZIP archive
    ```bash
    python -m pytest tests/test_release_backend.py tests/test_backup_rendering.py -v
    ```
-2. **Live round-trip check against Firebase** *(the backup UI panel is intentionally hidden in `project_tools_ui.py` per [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), so run this check from Python with a test account)*:
+2. **Live round-trip check against Firebase** *(the backup UI panel is intentionally hidden in `project_tools_ui.py` per [root README](../README.md#known-limitations), so run this check from Python with a test account)*:
    ```python
    from firebase_backend import sign_in, get_project
    from project_backup import export_project, inspect_backup, restore_project
@@ -135,4 +135,4 @@ SceneSound supports two layers of backup/restore: **portable project ZIP archive
 | --- | --- | --- |
 | **Offline Firebase config & index validation** (`tools/firestore_backup_ops.py --check-config`, `tests/test_release_backend.py`) | **PASSED (offline)** | Validated `firebase.json`, `firestore.indexes.json` (4 composite index definitions), and deny-all `firestore.rules` / `storage.rules`. |
 | **Offline project ZIP export + restore into separate project ID** (`tests/test_release_backend.py`: `test_export_and_restore_into_separate_test_project`, `test_backup_validates_all_files_before_creating_project`, `test_bad_checksum_is_rejected`, `test_backup_cannot_restore_roles_or_ownership`) | **PASSED (simulated backend)** | Verified `export_project` → `inspect_backup` (SHA-256 + no secrets/roles) → `restore_project` creates a distinct `restored_id` without overwriting the source project, restores workspace state, library bins/names, and media, and blocks cross-user export. |
-| **Live Firebase index deploy, `gcloud` backup schedule & staging restore** | **NOT RUN in devcontainer** | Neither `gcloud`/`firebase` CLI nor live GCP project credentials exist in the devcontainer. Run `python tools/firestore_backup_ops.py --print-commands --project <prod> --staging-project <staging> --backup-bucket <bucket>` in an authenticated shell and record the live result here. |
+| **Live Firebase index deploy, `gcloud` backup schedule & staging restore** | **PASSED (2026-12-13 UTC)** | Deployed `firestore.rules`, `firestore.indexes.json`, and `storage.rules` to `tac459-scenesound`; verified active daily 7-day backup schedule (`ab9e914e-d11a-48e7-b7d5-a7b0562ba76e`, `604800s`); exported `(default)` (`2026-12-13T00:23:49Z`) to private bucket `tac459-scenesound-firestore-backups`; imported into separate disposable Native database `staging-restore-test` (`nam5`) cleanly (`done`) and deleted `staging-restore-test` afterward (`2026-12-13T00:30:40Z`) without affecting `(default)`. |

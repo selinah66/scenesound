@@ -1,4 +1,4 @@
-"""Member 3: one project library, multiple versions, A/B playback, and selection."""
+"""One project library, multiple versions, A/B playback, and selection."""
 from pathlib import Path
 from hashlib import sha256
 import math
@@ -70,7 +70,7 @@ def show_comparison(project, video_bytes=None, *, allow_demo=True):
         for key in ("audio_result",):
             if st.session_state.get(key):
                 remember_version(state, st.session_state[key])
-        # Member 1's iteration branch uses this existing record contract.
+        # Revision/iteration history uses this existing record contract.
         for result in st.session_state.get("audio_versions", []):
             if result.get("data") and result.get("status", "completed") == "completed":
                 remember_version(state, result)

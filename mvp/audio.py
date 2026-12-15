@@ -1,4 +1,4 @@
-"""Member 3: submit Stable Audio jobs and retrieve their results.
+"""Submit Stable Audio jobs and retrieve their results.
 
 No generation runs at import time. Call start_audio_generation only after an
 explicit user action; status checks never submit another generation.

@@ -92,7 +92,7 @@ class MediaFlowTests(TestCase):
 
         self.owner = sign_in_local()
         self.other = sign_in_local()
-        self.project = backend.create_project(self.owner, "Member 5 QA · private preview")
+        self.project = backend.create_project(self.owner, "QA · private preview")
 
     def test_pending_job_to_saved_audio_preview_and_permission_checks(self):
         audio = (ROOT / "examples/scenesound_generated.mp3").read_bytes()

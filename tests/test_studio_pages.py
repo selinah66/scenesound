@@ -125,6 +125,7 @@ def app_dependencies(st):
         'project_state': SimpleNamespace(initialize=Mock(), sync=Mock()),
         'project_tools_ui': SimpleNamespace(show_project_tools=Mock(), show_restore_tools=Mock()),
         'media_ui': SimpleNamespace(show_saved_media=Mock(), save_audio_button=Mock()),
+        'media_upload': SimpleNamespace(upload_files=Mock(return_value=[]), MIME={}),
         'generation_ui': SimpleNamespace(generation_controls=Mock()),
         'mvp.nlp': SimpleNamespace(load_sound_descriptions=Mock(return_value=[]), retrieve_examples=Mock(return_value=[])),
         'mvp.mood': SimpleNamespace(suggest_mood_from_scene=Mock(return_value={'preset':'Calm','direction':'Quiet scene'})),
